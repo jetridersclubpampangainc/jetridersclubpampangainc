@@ -21,6 +21,7 @@
 
   const state = { user: null, profile: null, members: [], payments: [], expenses: [], cash: [], channels: [], accounts: [], resetRequests: [] };
   let toastTimer;
+  let recoveryMode = false;
 
   function notify(message, type = "success") {
     const el = $("#toast");
@@ -342,12 +343,17 @@
 
   async function requestReset() { const code = normalizeCode($("#loginMemberCode").value); if (!/^JRCP-[0-9]{3}$/.test(code)) return notify("Enter your Member ID first.", "error"); const { error } = await sb.rpc("dues_request_pin_reset", { p_member_code: code }); if (error) return notify("Unable to send request. Contact the admin.", "error"); notify("PIN reset request sent. Please contact the admin or Treasurer."); }
 
+  async function requestAdminReset() { const email = $("#loginEmail").value.trim(); if (!email) return notify("Enter the admin email first.", "error"); const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}${location.pathname}` }); if (error) return notify(error.message, "error"); notify("Password reset link sent to the admin email."); }
+  function showRecovery() { recoveryMode = true; $("#loginScreen").classList.remove("hidden"); $("#appShell").classList.add("hidden"); $("#memberLoginForm").classList.add("hidden"); $("#staffLoginForm").classList.add("hidden"); $("#recoveryForm").classList.remove("hidden"); $$(".login-tab").forEach((b) => b.classList.remove("active")); }
+  async function saveRecoveryPassword(event) { event.preventDefault(); const password = $("#recoveryPassword").value, confirmPassword = $("#recoveryConfirm").value; if (password.length < 10) return notify("Use at least 10 characters.", "error"); if (password !== confirmPassword) return notify("Passwords do not match.", "error"); const { error } = await sb.auth.updateUser({ password }); if (error) return notify(error.message, "error"); await sb.auth.signOut(); history.replaceState({}, document.title, location.pathname); recoveryMode = false; $("#recoveryForm").classList.add("hidden"); $("#staffLoginForm").classList.remove("hidden"); $(".login-tab[data-login-tab='staff']").classList.add("active"); notify("Admin password updated. Please log in."); }
+
   function memberReport(code) { $("#reportMember").value = code; showView("reports"); renderReport(); }
   function exportCsv() { const selected = isStaff() ? $("#reportMember").value : ownCode(); const ym = $("#reportMonth").value || phMonth(), [year, month] = ym.split("-").map(Number); let rows; if (selected && selected !== "all") { rows = [["Date", "Member ID", "Type", "Coverage Month", "Method", "Reference", "Amount"], ...state.payments.filter((p) => p.member_code === selected && Number(p.dues_year) === year).map((p) => [p.paid_at, p.member_code, p.payment_type, p.coverage_month || "", p.payment_method, p.reference_no || "", p.amount])]; } else { rows = [["Member ID", "Name", "Status", "Payment Plan", "Paid", "Arrears"], ...state.members.map((m) => [m.member_code, m.full_name, m.member_status, m.payment_plan, duesPaid(m.member_code, year), memberBalance(m, year, month)]).filter((r) => Number(r[5]) > 0)]; } const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replaceAll('"', '""')}"`).join(",")).join("\n"); const blob = new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }); const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `jetriders-report-${ym}.csv`; a.click(); URL.revokeObjectURL(url); }
 
   function wireEvents() {
-    $$(".login-tab").forEach((button) => button.addEventListener("click", () => { $$(".login-tab").forEach((b) => b.classList.toggle("active", b === button)); $("#memberLoginForm").classList.toggle("hidden", button.dataset.loginTab !== "member"); $("#staffLoginForm").classList.toggle("hidden", button.dataset.loginTab !== "staff"); }));
+    $$(".login-tab").forEach((button) => button.addEventListener("click", () => { recoveryMode = false; $("#recoveryForm").classList.add("hidden"); $$(".login-tab").forEach((b) => b.classList.toggle("active", b === button)); $("#memberLoginForm").classList.toggle("hidden", button.dataset.loginTab !== "member"); $("#staffLoginForm").classList.toggle("hidden", button.dataset.loginTab !== "staff"); }));
     $("#memberLoginForm").addEventListener("submit", signInMember); $("#staffLoginForm").addEventListener("submit", signInStaff); $("#forgotPinBtn").addEventListener("click", requestReset);
+    $("#forgotAdminBtn").addEventListener("click", requestAdminReset); $("#recoveryForm").addEventListener("submit", saveRecoveryPassword);
     $("#loginMemberCode").addEventListener("blur", (e) => e.target.value = normalizeCode(e.target.value));
     $("#logoutBtn").addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); });
     $$("#mainNav button").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
@@ -369,8 +375,11 @@
     $("#paymentYear").value = phDate().slice(0, 4);
     $("#paymentFilterMonth").value = $("#expenseFilterMonth").value = $("#reportMonth").value = phMonth();
     wireEvents();
+    sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") showRecovery(); });
+    const urlType = new URLSearchParams(location.hash.slice(1)).get("type") || new URLSearchParams(location.search).get("type");
+    if (urlType === "recovery") showRecovery();
     const { data: { session } } = await sb.auth.getSession();
-    if (session?.user) await startSession(session.user);
+    if (session?.user && !recoveryMode) await startSession(session.user);
   }
 
   init().catch((error) => notify(error.message, "error"));

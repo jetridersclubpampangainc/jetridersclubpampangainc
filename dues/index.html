@@ -43,6 +43,17 @@
           <input id="loginPassword" type="password" autocomplete="current-password" required>
         </label>
         <button class="btn primary full" type="submit">Admin login</button>
+        <button id="forgotAdminBtn" class="link-btn" type="button">Forgot admin password?</button>
+      </form>
+      <form id="recoveryForm" class="login-form hidden">
+        <p class="muted">Create a new admin password.</p>
+        <label>New password
+          <input id="recoveryPassword" type="password" autocomplete="new-password" minlength="10" required>
+        </label>
+        <label>Confirm password
+          <input id="recoveryConfirm" type="password" autocomplete="new-password" minlength="10" required>
+        </label>
+        <button class="btn primary full" type="submit">Save new password</button>
       </form>
       <p class="security-note">🔒 Members can view only their own profile and payment history.</p>
     </section>
