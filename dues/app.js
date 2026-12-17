@@ -234,11 +234,24 @@
   function renderMembers() {
     if (!isStaff()) return;
     const q = $("#memberSearch").value.trim().toLowerCase(), filter = $("#memberStatusFilter").value;
+    const showLogin = isAdmin();
     const rows = state.members.filter((m) => (!q || `${m.member_code} ${m.full_name}`.toLowerCase().includes(q)) && (!filter || m.member_status === filter)).map((m) => {
       const balance = memberBalance(m, Number(phDate().slice(0, 4)), Number(phDate().slice(5, 7)));
-      return `<tr><td><strong>${m.member_code}</strong></td><td>${esc(m.full_name)}</td><td>${esc(m.position)}</td><td>${statusBadge(m.member_status)}</td><td>${cap(m.payment_plan)}</td><td class="money ${balance ? "negative" : "positive"}">${money(balance)}</td><td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editMember('${m.member_code}')">Edit</button><button class="btn ghost small" onclick="portal.memberReport('${m.member_code}')">SOA</button></div></td></tr>`;
+      const account = state.accounts.find((a) => a.member_code === m.member_code);
+      const request = state.resetRequests.find((r) => r.member_code === m.member_code && r.status === "pending");
+      const loginStatus = request
+        ? `<span class="badge inactive">Reset Requested</span><br><small>${dateText(request.requested_at)}</small>`
+        : account?.login_enabled
+          ? `<span class="badge">PIN Active</span>`
+          : `<span class="badge inactive">PIN Not Set</span>`;
+      const loginCells = showLogin ? `<td><strong>${m.member_code}</strong></td><td>${loginStatus}</td>` : "";
+      const pinAction = showLogin ? `<button class="btn ghost small" onclick="portal.preparePin('${m.member_code}')">${account?.login_enabled ? "Reset PIN" : "Set PIN"}</button>` : "";
+      return `<tr><td><strong>${m.member_code}</strong></td><td>${esc(m.full_name)}</td><td>${esc(m.position)}</td><td>${statusBadge(m.member_status)}</td><td>${cap(m.payment_plan)}</td><td class="money ${balance ? "negative" : "positive"}">${money(balance)}</td>${loginCells}<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editMember('${m.member_code}')">Edit</button><button class="btn ghost small" onclick="portal.memberReport('${m.member_code}')">SOA</button>${pinAction}</div></td></tr>`;
     });
-    $("#membersTable").innerHTML = table(["ID", "Name", "Position", "Status", "Plan", "Balance", "Action"], rows);
+    const headers = ["ID", "Name", "Position", "Status", "Plan", "Balance"];
+    if (showLogin) headers.push("Username", "PIN / Login");
+    headers.push("Action");
+    $("#membersTable").innerHTML = table(headers, rows);
   }
 
   function renderPayments() {
