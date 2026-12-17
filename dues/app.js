@@ -12,7 +12,7 @@
   const dateText = (value) => value ? new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric" }).format(new Date(`${String(value).slice(0, 10)}T00:00:00+08:00`)) : "—";
   const esc = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const cap = (value) => String(value || "").replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  const memberEmail = (code) => `${code.toLowerCase()}@members.jetriders.club`;
+  const memberEmail = (code) => `jojopolicarpio365+${code.toLowerCase()}@gmail.com`;
   const memberPassword = (code, pin) => `JRCPI|${code}|${pin}|Secure!`;
   const isStaff = () => ["admin", "treasurer"].includes(state.profile?.role);
   const isAdmin = () => state.profile?.role === "admin";
