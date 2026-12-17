@@ -55,7 +55,7 @@
         </label>
         <button class="btn primary full" type="submit">Save new password</button>
       </form>
-      <p class="security-note">🔒 Members can view only their own profile and payment history.</p>
+      <p class="security-note">🔒 Members have read-only access to Dashboard, My Profile, Cash & Bank, Expenses and Reports.</p>
     </section>
   </main>
 
@@ -77,8 +77,8 @@
       <button data-view="profile">My Profile</button>
       <button data-view="members" data-staff>Members</button>
       <button data-view="payments" data-staff>Payments</button>
-      <button data-view="cash" data-staff>Cash & Bank</button>
-      <button data-view="expenses" data-staff>Expenses</button>
+      <button data-view="cash">Cash & Bank</button>
+      <button data-view="expenses">Expenses</button>
       <button data-view="reports">Reports</button>
       <button data-view="security" data-admin>Login Access</button>
     </nav>
@@ -152,10 +152,10 @@
         <article class="panel"><div class="toolbar no-print"><input id="paymentSearch" placeholder="Search member, reference or note"><input id="paymentFilterMonth" type="month"></div><div id="paymentsTable" class="table-wrap"></div></article>
       </section>
 
-      <section id="view-cash" class="view" data-staff>
-        <div class="page-title"><div><p class="eyebrow">Fund position</p><h2>Cash, Bank & GCash</h2></div></div>
+      <section id="view-cash" class="view">
+        <div class="page-title"><div><p class="eyebrow">Fund position</p><h2>Cash, Bank & GCash</h2></div></div>\n        <p class="muted no-print">Read-only for members. Admin and Treasurer can add or edit entries.</p>
         <div id="fundCards" class="stat-grid"></div>
-        <article class="panel no-print"><h3>Cash / Bank Entry</h3>
+        <article class="panel no-print" data-staff><h3>Cash / Bank Entry</h3>
           <form id="cashForm" class="form-grid compact">
             <input id="cashId" type="hidden">
             <label>Date<input id="cashDate" type="date" required></label>
@@ -171,9 +171,9 @@
         <article class="panel"><div id="cashTable" class="table-wrap"></div></article>
       </section>
 
-      <section id="view-expenses" class="view" data-staff>
-        <div class="page-title"><div><p class="eyebrow">Disbursements</p><h2>Expenses</h2></div></div>
-        <article class="panel no-print"><h3>Record / Edit Expense</h3>
+      <section id="view-expenses" class="view">
+        <div class="page-title"><div><p class="eyebrow">Disbursements</p><h2>Expenses</h2></div></div>\n        <p class="muted no-print">Read-only for members. Admin and Treasurer can add or edit entries.</p>
+        <article class="panel no-print" data-staff><h3>Record / Edit Expense</h3>
           <form id="expenseForm" class="form-grid compact">
             <input id="expenseId" type="hidden">
             <label>Date<input id="expenseDate" type="date" required></label>
@@ -211,6 +211,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=20261217-pin-fix"></script>
+  <script src="app.js?v=20261217-finance-readonly"></script>
 </body>
 </html>
