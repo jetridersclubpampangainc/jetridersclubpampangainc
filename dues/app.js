@@ -19,7 +19,7 @@
   const ownCode = () => state.profile?.member_code;
   const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-  const state = { user: null, profile: null, members: [], payments: [], expenses: [], cash: [], channels: [], accounts: [], resetRequests: [] };
+  const state = { user: null, profile: null, members: [], payments: [], expenses: [], cash: [], channels: [], accounts: [], resetRequests: [], fundBalances: { cash_on_hand: 0, bank: 0, gcash: 0 } };
   let toastTimer;
   let recoveryMode = false;
 
@@ -69,12 +69,11 @@
   }
 
   function accountBalances() {
-    const balances = { cash_on_hand: 0, bank: 0, gcash: 0 };
-    state.payments.forEach((p) => balances[p.destination_account] = (balances[p.destination_account] || 0) + Number(p.amount));
-    state.expenses.forEach((e) => balances[e.source_account] = (balances[e.source_account] || 0) - Number(e.amount));
-    const positive = new Set(["opening", "deposit", "adjustment_in", "transfer_in"]);
-    state.cash.forEach((e) => balances[e.account] = (balances[e.account] || 0) + Number(e.amount) * (positive.has(e.entry_type) ? 1 : -1));
-    return balances;
+    return {
+      cash_on_hand: Number(state.fundBalances?.cash_on_hand || 0),
+      bank: Number(state.fundBalances?.bank || 0),
+      gcash: Number(state.fundBalances?.gcash || 0),
+    };
   }
 
   async function signInMember(event) {
@@ -135,21 +134,30 @@
     ]);
     basic.forEach((result) => { if (result.error) throw result.error; });
     [state.members, state.payments, state.channels] = basic.map((result) => result.data || []);
+
+    const finance = await Promise.all([
+      sb.from("dues_expenses").select("*").order("spent_at", { ascending: false }),
+      sb.from("dues_cash_entries").select("*").order("entry_date", { ascending: false }),
+      sb.rpc("dues_get_fund_balances"),
+    ]);
+    finance.forEach((result) => { if (result.error) throw result.error; });
+    [state.expenses, state.cash] = finance.slice(0, 2).map((result) => result.data || []);
+    state.fundBalances = finance[2].data?.[0] || { cash_on_hand: 0, bank: 0, gcash: 0 };
+
     if (isStaff()) {
-      const extra = await Promise.all([
-        sb.from("dues_expenses").select("*").order("spent_at", { ascending: false }),
-        sb.from("dues_cash_entries").select("*").order("entry_date", { ascending: false }),
-        sb.from("dues_accounts").select("*").order("member_code"),
-      ]);
-      extra.forEach((result) => { if (result.error) throw result.error; });
-      [state.expenses, state.cash, state.accounts] = extra.map((result) => result.data || []);
+      const { data: accounts, error: accountsError } = await sb.from("dues_accounts").select("*").order("member_code");
+      if (accountsError) throw accountsError;
+      state.accounts = accounts || [];
       if (isAdmin()) {
         const { data, error } = await sb.from("dues_pin_reset_requests").select("*").order("requested_at", { ascending: false });
         if (error) throw error;
         state.resetRequests = data || [];
+      } else {
+        state.resetRequests = [];
       }
     } else {
-      state.expenses = []; state.cash = []; state.accounts = []; state.resetRequests = [];
+      state.accounts = [];
+      state.resetRequests = [];
     }
     populateSelects();
     renderAll();
@@ -241,18 +249,22 @@
   }
 
   function renderFunds() {
-    if (!isStaff()) return;
     const balances = accountBalances();
     $("#fundCards").innerHTML = Object.entries(balances).map(([key, value]) => `<div class="stat-card ${value < 0 ? "red" : "green"}"><span>${cap(key)}</span><strong>${money(value)}</strong><small>live ledger balance</small></div>`).join("") + `<div class="stat-card gold"><span>Total Funds</span><strong>${money(Object.values(balances).reduce((a, b) => a + b, 0))}</strong><small>all accounts</small></div>`;
-    const rows = state.cash.map((e) => `<tr><td>${dateText(e.entry_date)}</td><td>${cap(e.account)}</td><td>${cap(e.entry_type)}</td><td>${esc(e.description)}</td><td>${esc(e.reference_no || "—")}</td><td class="money ${["opening", "deposit", "adjustment_in", "transfer_in"].includes(e.entry_type) ? "positive" : "negative"}">${money(e.amount)}</td><td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editCash('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteCash('${e.id}')">Delete</button></div></td></tr>`);
-    $("#cashTable").innerHTML = table(["Date", "Account", "Type", "Description", "Reference", "Amount", "Action"], rows, "No manual cash or bank entries yet.");
+    const editable = isStaff();
+    const rows = state.cash.map((e) => `<tr><td>${dateText(e.entry_date)}</td><td>${cap(e.account)}</td><td>${cap(e.entry_type)}</td><td>${esc(e.description)}</td><td>${esc(e.reference_no || "—")}</td><td class="money ${["opening", "deposit", "adjustment_in", "transfer_in"].includes(e.entry_type) ? "positive" : "negative"}">${money(e.amount)}</td>${editable ? `<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editCash('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteCash('${e.id}')">Delete</button></div></td>` : ""}</tr>`);
+    const headers = ["Date", "Account", "Type", "Description", "Reference", "Amount"];
+    if (editable) headers.push("Action");
+    $("#cashTable").innerHTML = table(headers, rows, "No manual cash or bank entries yet.");
   }
 
   function renderExpenses() {
-    if (!isStaff()) return;
     const ym = $("#expenseFilterMonth").value;
-    const rows = state.expenses.filter((e) => !ym || String(e.spent_at).startsWith(ym)).map((e) => `<tr><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money negative">${money(e.amount)}</td><td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editExpense('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteExpense('${e.id}')">Delete</button></div></td></tr>`);
-    $("#expensesTable").innerHTML = table(["Date", "Category", "Description", "Source", "Reference", "Amount", "Action"], rows, "No expenses recorded.");
+    const editable = isStaff();
+    const rows = state.expenses.filter((e) => !ym || String(e.spent_at).startsWith(ym)).map((e) => `<tr><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money negative">${money(e.amount)}</td>${editable ? `<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editExpense('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteExpense('${e.id}')">Delete</button></div></td>` : ""}</tr>`);
+    const headers = ["Date", "Category", "Description", "Source", "Reference", "Amount"];
+    if (editable) headers.push("Action");
+    $("#expensesTable").innerHTML = table(headers, rows, "No expenses recorded.");
   }
 
   function renderReport() {
