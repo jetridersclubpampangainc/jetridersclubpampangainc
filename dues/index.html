@@ -144,7 +144,7 @@
             <label>Coverage month<select id="paymentMonth"><option value="">Whole year / N/A</option></select></label>
             <label>Method<select id="paymentMethod"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="aub">AUB Bank</option><option value="other">Other</option></select></label>
             <label>Destination<select id="paymentDestination"><option value="cash_on_hand">Cash on Hand</option><option value="bank">Cash in Bank</option><option value="gcash">GCash</option></select></label>
-            <label>Reference / Receipt<input id="paymentReference"></label>
+            <label>Receipt number<input id="paymentReference" readonly placeholder="Generated automatically when saved"></label>
             <label class="span-2">Notes<textarea id="paymentNotes"></textarea></label>
             <div class="form-actions span-2"><button class="btn primary" type="submit">Save Payment</button><button id="clearPaymentForm" class="btn ghost" type="button">Clear</button></div>
           </form>
@@ -183,7 +183,7 @@
             <label class="span-2">Description<input id="expenseDescription" required></label>
             <label>Amount<input id="expenseAmount" type="number" min="0.01" step="0.01" required></label>
             <label>Source<select id="expenseSource"><option value="cash_on_hand">Cash on Hand</option><option value="bank">Cash in Bank</option><option value="gcash">GCash</option></select></label>
-            <label>Reference<input id="expenseReference"></label>
+            <label>Voucher number<input id="expenseReference" readonly placeholder="Generated automatically when saved"></label>
             <label>Notes<input id="expenseNotes"></label>
             <div class="form-actions span-2"><button class="btn primary" type="submit">Save Expense</button><button id="clearExpenseForm" class="btn ghost" type="button">Clear</button></div>
           </form>
@@ -223,6 +223,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=20261218-plan-arrears-v1"></script>
+  <article id="transactionPrint" class="report-paper transaction-print print-only"></article>\n\n  <script src="app.js?v=20261218-auto-receipts-v1"></script>
 </body>
 </html>
