@@ -271,13 +271,46 @@
     $("#cashTable").innerHTML = table(headers, rows, "No manual cash or bank entries yet.");
   }
 
+  function selectedExpensePeriod() {
+    const mode = $("#expensePeriod").value;
+    const month = $("#expenseFilterMonth").value || phMonth();
+    const year = String($("#expenseFilterYear").value || month.slice(0, 4) || phDate().slice(0, 4));
+    const entries = state.expenses.filter((e) => mode === "year"
+      ? String(e.spent_at).startsWith(`${year}-`)
+      : String(e.spent_at).startsWith(month));
+    const monthNumber = Number(month.slice(5, 7));
+    const label = mode === "year" ? `Whole Year ${year}` : `${months[monthNumber - 1] || month} ${month.slice(0, 4)}`;
+    return { mode, month, year, entries, label };
+  }
+
   function renderExpenses() {
-    const ym = $("#expenseFilterMonth").value;
+    const { mode, entries, label } = selectedExpensePeriod();
+    $("#expenseMonthWrap").classList.toggle("hidden", mode === "year");
+    $("#expenseYearWrap").classList.toggle("hidden", mode !== "year");
     const editable = isStaff();
-    const rows = state.expenses.filter((e) => !ym || String(e.spent_at).startsWith(ym)).map((e) => `<tr><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money negative">${money(e.amount)}</td>${editable ? `<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editExpense('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteExpense('${e.id}')">Delete</button></div></td>` : ""}</tr>`);
-    const headers = ["Date", "Category", "Description", "Source", "Reference", "Amount"];
+    const rows = entries.map((e, index) => `<tr><td><strong>${index + 1}</strong></td><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.notes ? `<br><small>${esc(e.notes)}</small>` : ""}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money negative">${money(e.amount)}</td>${editable ? `<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editExpense('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteExpense('${e.id}')">Delete</button></div></td>` : ""}</tr>`);
+    const headers = ["No.", "Date", "Category", "Description", "Source", "Reference", "Amount"];
     if (editable) headers.push("Action");
-    $("#expensesTable").innerHTML = table(headers, rows, "No expenses recorded.");
+    const total = entries.reduce((sum, e) => sum + Number(e.amount), 0);
+    $("#expenseSummary").innerHTML = `<div><span>Report Period</span><strong>${esc(label)}</strong></div><div><span>Expense Entries</span><strong>${entries.length.toLocaleString()}</strong></div><div><span>Total Expenses</span><strong class="negative">${money(total)}</strong></div>`;
+    $("#expensesTable").innerHTML = table(headers, rows, "No expenses recorded for this period.");
+  }
+
+  function renderExpensePrintReport() {
+    const { entries, label } = selectedExpensePeriod();
+    const total = entries.reduce((sum, e) => sum + Number(e.amount), 0);
+    const sourceTotal = (source) => entries.filter((e) => e.source_account === source).reduce((sum, e) => sum + Number(e.amount), 0);
+    const rows = entries.map((e, index) => `<tr><td>${index + 1}</td><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.notes ? `<br><small>${esc(e.notes)}</small>` : ""}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money">${money(e.amount)}</td></tr>`);
+    $("#expensePrintReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Report</h2><p>${esc(label)}</p></div><div class="report-summary"><div><span>Total Expenses</span><strong>${money(total)}</strong></div><div><span>Transactions</span><strong>${entries.length.toLocaleString()}</strong></div><div><span>Cash on Hand</span><strong>${money(sourceTotal("cash_on_hand"))}</strong></div><div><span>Cash in Bank</span><strong>${money(sourceTotal("bank"))}</strong></div><div><span>GCash</span><strong>${money(sourceTotal("gcash"))}</strong></div></div><h3>Expense Details</h3><div class="table-wrap">${table(["No.", "Date", "Category", "Description", "Source", "Reference", "Amount"], rows, "No expenses recorded for this period.")}</div><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer</small></div><div class="signature-line">JOJO POLICARPIO<br><small>Administrator</small></div></div>`;
+  }
+
+  function printExpenses() {
+    renderExpensePrintReport();
+    document.body.classList.add("print-expenses");
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => document.body.classList.remove("print-expenses"), 250);
+    }, 100);
   }
 
   function renderReport() {
@@ -385,7 +418,7 @@
     $$('[data-refresh]').forEach((button) => button.addEventListener("click", async () => { await loadData(); notify("Data refreshed."); }));
     $("#memberForm").addEventListener("submit", saveMember); $("#clearMemberForm").addEventListener("click", clearMemberForm); $("#memberSearch").addEventListener("input", renderMembers); $("#memberStatusFilter").addEventListener("change", renderMembers);
     $("#paymentForm").addEventListener("submit", savePayment); $("#clearPaymentForm").addEventListener("click", clearPaymentForm); $("#paymentSearch").addEventListener("input", renderPayments); $("#paymentFilterMonth").addEventListener("change", renderPayments);
-    $("#expenseForm").addEventListener("submit", saveExpense); $("#clearExpenseForm").addEventListener("click", clearExpenseForm); $("#expenseFilterMonth").addEventListener("change", renderExpenses);
+    $("#expenseForm").addEventListener("submit", saveExpense); $("#clearExpenseForm").addEventListener("click", clearExpenseForm); $("#expensePeriod").addEventListener("change", renderExpenses); $("#expenseFilterMonth").addEventListener("change", renderExpenses); $("#expenseFilterYear").addEventListener("change", renderExpenses); $("#printExpensesBtn").addEventListener("click", printExpenses);
     $("#cashForm").addEventListener("submit", saveCash); $("#clearCashForm").addEventListener("click", clearCashForm);
     $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", () => { renderReport(); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
     $("#printMySoaBtn").addEventListener("click", () => { $("#reportMember").value = ownCode(); showView("reports"); renderReport(); setTimeout(() => window.print(), 150); });
@@ -398,7 +431,7 @@
     for (let i = 1; i <= 12; i++) $("#paymentMonth").insertAdjacentHTML("beforeend", `<option value="${i}">${months[i - 1]}</option>`);
     $("#paymentDate").value = $("#expenseDate").value = $("#cashDate").value = phDate();
     $("#paymentYear").value = phDate().slice(0, 4);
-    $("#paymentFilterMonth").value = $("#expenseFilterMonth").value = $("#reportMonth").value = phMonth();
+    $("#paymentFilterMonth").value = $("#expenseFilterMonth").value = $("#reportMonth").value = phMonth(); $("#expenseFilterYear").value = phDate().slice(0, 4);
     wireEvents();
     sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") showRecovery(); });
     const urlType = new URLSearchParams(location.hash.slice(1)).get("type") || new URLSearchParams(location.search).get("type");
