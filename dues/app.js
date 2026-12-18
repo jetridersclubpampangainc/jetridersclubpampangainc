@@ -19,6 +19,8 @@
   const isAdmin = () => state.profile?.role === "admin";
   const ownCode = () => state.profile?.member_code;
   const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const OFFICIAL_SIGNATURE_ROLES = ["president", "treasurer", "corporate_secretary"];
+  const signatoryLabel = (role) => ({ president: "President", treasurer: "Treasurer", corporate_secretary: "Corporate Secretary" }[role] || cap(role));
 
   const state = { user: null, profile: null, members: [], payments: [], expenses: [], cash: [], channels: [], accounts: [], resetRequests: [], signatures: [], signatureUrls: {}, fundBalances: { cash_on_hand: 0, bank: 0, gcash: 0 } };
   let toastTimer;
@@ -53,9 +55,14 @@
   function signatureRecord(role) {
     return state.signatures.find((item) => item.role === role) || {
       role,
-      display_name: role === "treasurer" ? "ARLENE C. PINEDA" : "JOJO L. POLICARPIO",
+      display_name: ({ president: "EDWIN R. DAVID", treasurer: "ARLENE C. PINEDA", corporate_secretary: "JOJO L. POLICARPIO", admin: "JOJO L. POLICARPIO" }[role] || cap(role)),
+      member_code: null,
       storage_path: null,
     };
+  }
+
+  function ownSignatureRoles() {
+    return state.signatures.filter((item) => OFFICIAL_SIGNATURE_ROLES.includes(item.role) && item.member_code === ownCode());
   }
 
   function officialSignature(role, label) {
@@ -85,9 +92,9 @@
     })));
   }
 
-  async function saveSignature(event) {
-    const input = event.target, file = input.files?.[0], role = state.profile?.role;
-    if (!file || !isStaff()) return;
+  async function saveSignature(event, role) {
+    const input = event.target, file = input.files?.[0], signature = signatureRecord(role);
+    if (!file || !OFFICIAL_SIGNATURE_ROLES.includes(role) || signature.member_code !== ownCode()) return notify("Only the assigned officer can upload this signature.", "error");
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
       input.value = "";
       return notify("Use a PNG, JPG, or WebP signature image.", "error");
@@ -98,14 +105,14 @@
     }
     input.disabled = true;
     notify("Uploading official signature...");
-    const path = `${role}/signature`;
+    const path = `${role}/${ownCode()}/signature`;
     const { error: uploadError } = await sb.storage.from("dues-signatures").upload(path, file, { upsert: true, contentType: file.type, cacheControl: "60" });
     if (uploadError) {
       input.disabled = false;
       input.value = "";
       return notify(uploadError.message, "error");
     }
-    const { data, error } = await sb.from("dues_signatures").update({ storage_path: path, updated_by: state.user.id }).eq("role", role).select().single();
+    const { data, error } = await sb.from("dues_signatures").update({ storage_path: path, updated_by: state.user.id }).eq("role", role).eq("member_code", ownCode()).select().single();
     input.disabled = false;
     input.value = "";
     if (error) return notify(error.message, "error");
@@ -233,7 +240,7 @@
 
   function populateSelects() {
     const options = state.members.map((m) => `<option value="${m.member_code}">${m.member_code} — ${esc(m.full_name)}</option>`).join("");
-    ["paymentMember", "pinMember"].forEach((id) => { const el = $(`#${id}`); if (el) el.innerHTML = options; });
+    ["paymentMember", "pinMember", "signatoryPresident", "signatoryTreasurer", "signatoryCorporateSecretary"].forEach((id) => { const el = $(`#${id}`); if (el) el.innerHTML = options; });
     const report = $("#reportMember");
     report.innerHTML = isStaff() ? `<option value="all">All Members / Monthly Summary</option>${options}` : options;
     if (!isStaff()) report.value = ownCode();
@@ -297,9 +304,11 @@
       ["Address", member.address || "—"], ["Birthday", dateText(member.birth_date)], ["Blood Type", member.blood_type || "—"], ["Motorcycle", member.motorcycle || "—"],
       ["Displacement", member.displacement_cc ? `${member.displacement_cc} cc` : "—"], ["Plate Number", member.plate_number || "—"], ["Emergency Contact", member.emergency_contact_name || "—"], ["Emergency Number", member.emergency_contact_number || "—"]
     ];
-    const signature = signatureRecord(state.profile.role), signatureUrl = state.signatureUrls[state.profile.role];
-    const signaturePanel = isStaff() ? `<article class="panel no-print"><h3>Official Signature</h3><p class="muted">Upload your own signature for Monthly Dues receipts, Expense vouchers, SOA, and financial reports.</p><div class="signature-manager"><div class="signature-preview">${signatureUrl ? `<img src="${esc(signatureUrl)}" alt="Saved signature">` : `<span>No signature uploaded</span>`}</div><div><strong>${esc(signature.display_name)}</strong><p class="muted">${esc(cap(state.profile.role))} • PNG, JPG, or WebP • Maximum 2 MB</p><label class="btn primary signature-upload">${signatureUrl ? "Replace Signature" : "Insert Signature"}<input type="file" accept="image/png,image/jpeg,image/webp" onchange="portal.saveSignature(event)"></label></div></div></article>` : "";
-    $("#myProfile").innerHTML = `<article class="panel"><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><div>${statusBadge(member.member_status)} ${roleBadge(state.profile.role)}</div></div></div><div class="info-grid">${info.map(([k, v]) => `<div class="info-item"><span>${k}</span><strong>${esc(v)}</strong></div>`).join("")}</div></article>${signaturePanel}<article class="panel"><h3>Payment History</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Receipt No.", "Amount", "Receipt"], history, "No payment history yet.")}</div></article><article class="panel"><h3>Official Payment Channels</h3>${channelsHtml()}</article>`;
+    const signaturePanels = ownSignatureRoles().map((signature) => {
+      const signatureUrl = state.signatureUrls[signature.role];
+      return `<article class="panel no-print"><h3>${esc(signatoryLabel(signature.role))} Signature</h3><p class="muted">Your signature will appear only on the official reports assigned to this office.</p><div class="signature-manager"><div class="signature-preview">${signatureUrl ? `<img src="${esc(signatureUrl)}" alt="Saved ${esc(signatoryLabel(signature.role))} signature">` : `<span>No signature uploaded</span>`}</div><div><strong>${esc(signature.display_name)}</strong><p class="muted">${esc(signatoryLabel(signature.role))} • PNG, JPG, or WebP • Maximum 2 MB</p><label class="btn primary signature-upload">${signatureUrl ? "Replace Signature" : "Insert Signature"}<input type="file" accept="image/png,image/jpeg,image/webp" onchange="portal.saveSignature(event, '${esc(signature.role)}')"></label></div></div></article>`;
+    }).join("");
+    $("#myProfile").innerHTML = `<article class="panel"><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><div>${statusBadge(member.member_status)} ${roleBadge(state.profile.role)}</div></div></div><div class="info-grid">${info.map(([k, v]) => `<div class="info-item"><span>${k}</span><strong>${esc(v)}</strong></div>`).join("")}</div></article>${signaturePanels}<article class="panel"><h3>Payment History</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Receipt No.", "Amount", "Receipt"], history, "No payment history yet.")}</div></article><article class="panel"><h3>Official Payment Channels</h3>${channelsHtml()}</article>`;
   }
 
   function renderMembers() {
@@ -375,7 +384,7 @@
     const total = entries.reduce((sum, e) => sum + Number(e.amount), 0);
     const sourceTotal = (source) => entries.filter((e) => e.source_account === source).reduce((sum, e) => sum + Number(e.amount), 0);
     const rows = entries.map((e, index) => `<tr><td>${index + 1}</td><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.notes ? `<br><small>${esc(e.notes)}</small>` : ""}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money">${money(e.amount)}</td></tr>`);
-    $("#expensePrintReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Report</h2><p>${esc(label)}</p></div><div class="report-summary"><div><span>Total Expenses</span><strong>${money(total)}</strong></div><div><span>Transactions</span><strong>${entries.length.toLocaleString()}</strong></div><div><span>Cash on Hand</span><strong>${money(sourceTotal("cash_on_hand"))}</strong></div><div><span>Cash in Bank</span><strong>${money(sourceTotal("bank"))}</strong></div><div><span>GCash</span><strong>${money(sourceTotal("gcash"))}</strong></div></div><h3>Expense Details</h3><div class="table-wrap">${table(["No.", "Date", "Category", "Description", "Source", "Reference", "Amount"], rows, "No expenses recorded for this period.")}</div><div class="signature-grid">${officialSignature("treasurer", "Treasurer")}${officialSignature("admin", "Administrator")}</div>`;
+    $("#expensePrintReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Report</h2><p>${esc(label)}</p></div><div class="report-summary"><div><span>Total Expenses</span><strong>${money(total)}</strong></div><div><span>Transactions</span><strong>${entries.length.toLocaleString()}</strong></div><div><span>Cash on Hand</span><strong>${money(sourceTotal("cash_on_hand"))}</strong></div><div><span>Cash in Bank</span><strong>${money(sourceTotal("bank"))}</strong></div><div><span>GCash</span><strong>${money(sourceTotal("gcash"))}</strong></div></div><h3>Expense Details</h3><div class="table-wrap">${table(["No.", "Date", "Category", "Description", "Source", "Reference", "Amount"], rows, "No expenses recorded for this period.")}</div><div class="signature-grid three">${officialSignature("treasurer", "Prepared by / Treasurer")}${officialSignature("corporate_secretary", "Certified by / Corporate Secretary")}${officialSignature("president", "Approved by / President")}</div>`;
   }
 
   async function printExpenses() {
@@ -409,7 +418,7 @@
   function printExpenseVoucher(id) {
     const expense = state.expenses.find((e) => e.id === id);
     if (!expense) return notify("Expense record not found.", "error");
-    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Voucher</h2><p>Voucher No. <strong>${esc(expense.reference_no || "Pending")}</strong></p></div><div class="receipt-amount expense"><span>Amount Disbursed</span><strong>${money(expense.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Expense Date</span><strong>${dateText(expense.spent_at)}</strong></div><div class="info-item"><span>Category</span><strong>${esc(expense.category)}</strong></div><div class="info-item"><span>Description</span><strong>${esc(expense.description)}</strong></div><div class="info-item"><span>Source Account</span><strong>${esc(cap(expense.source_account))}</strong></div><div class="info-item"><span>Reference / Voucher</span><strong>${esc(expense.reference_no || "—")}</strong></div></div>${expense.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(expense.notes)}</div>` : ""}<p class="system-note">This is a system-generated expense voucher from the JETRIDERS Dues Portal.</p><div class="signature-grid">${officialSignature("treasurer", "Treasurer / Prepared by")}${officialSignature("admin", "Administrator / Approved by")}</div>`);
+    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Voucher</h2><p>Voucher No. <strong>${esc(expense.reference_no || "Pending")}</strong></p></div><div class="receipt-amount expense"><span>Amount Disbursed</span><strong>${money(expense.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Expense Date</span><strong>${dateText(expense.spent_at)}</strong></div><div class="info-item"><span>Category</span><strong>${esc(expense.category)}</strong></div><div class="info-item"><span>Description</span><strong>${esc(expense.description)}</strong></div><div class="info-item"><span>Source Account</span><strong>${esc(cap(expense.source_account))}</strong></div><div class="info-item"><span>Reference / Voucher</span><strong>${esc(expense.reference_no || "—")}</strong></div></div>${expense.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(expense.notes)}</div>` : ""}<p class="system-note">This is a system-generated expense voucher from the JETRIDERS Dues Portal.</p><div class="signature-grid three">${officialSignature("treasurer", "Prepared by / Treasurer")}${officialSignature("corporate_secretary", "Certified / Recorded by")}${officialSignature("president", "Approved by / President")}</div>`);
   }
 
   function renderReport() {
@@ -422,7 +431,7 @@
     const balances = accountBalances();
     const rows = arrears.map(({ m, balance }) => `<tr><td>${m.member_code}</td><td>${esc(m.full_name)}</td><td>${statusBadge(m.member_status)}</td><td>${esc(paymentPlanLabel(m.payment_plan))}</td><td class="money">${money(duesPaid(m.member_code, year))}</td><td class="money negative">${money(balance)}</td></tr>`);
     const statuses = ["active", "inactive", "provisionary", "honorary"].map((s) => `${cap(s)}: ${state.members.filter((m) => m.member_status === s).length}`).join(" • ");
-    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Monthly Dues & Financial Report</h2><p>${months[month - 1]} ${year}</p></div><div class="report-summary"><div><span>Total Collection</span><strong>${money(collection)}</strong></div><div><span>Total Expenses</span><strong>${money(expenses)}</strong></div><div><span>Net This Month</span><strong>${money(collection - expenses)}</strong></div><div><span>Total Arrears</span><strong>${money(arrears.reduce((s, x) => s + x.balance, 0))}</strong></div><div><span>Cash on Hand</span><strong>${money(balances.cash_on_hand)}</strong></div><div><span>Cash in Bank</span><strong>${money(balances.bank)}</strong></div><div><span>GCash</span><strong>${money(balances.gcash)}</strong></div></div><p><strong>Member status:</strong> ${statuses}</p><h3>Members with Arrears</h3><div class="table-wrap">${table(["ID", "Member", "Status", "Plan", "Paid", "Arrears"], rows, "No arrears for this period.")}</div><div class="signature-grid">${officialSignature("treasurer", "Treasurer")}${officialSignature("admin", "Administrator")}</div>`;
+    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Monthly Dues & Financial Report</h2><p>${months[month - 1]} ${year}</p></div><div class="report-summary"><div><span>Total Collection</span><strong>${money(collection)}</strong></div><div><span>Total Expenses</span><strong>${money(expenses)}</strong></div><div><span>Net This Month</span><strong>${money(collection - expenses)}</strong></div><div><span>Total Arrears</span><strong>${money(arrears.reduce((s, x) => s + x.balance, 0))}</strong></div><div><span>Cash on Hand</span><strong>${money(balances.cash_on_hand)}</strong></div><div><span>Cash in Bank</span><strong>${money(balances.bank)}</strong></div><div><span>GCash</span><strong>${money(balances.gcash)}</strong></div></div><p><strong>Member status:</strong> ${statuses}</p><h3>Members with Arrears</h3><div class="table-wrap">${table(["ID", "Member", "Status", "Plan", "Paid", "Arrears"], rows, "No arrears for this period.")}</div><div class="signature-grid three">${officialSignature("treasurer", "Prepared by / Treasurer")}${officialSignature("corporate_secretary", "Certified by / Corporate Secretary")}${officialSignature("president", "Approved by / President")}</div>`;
   }
 
   function renderMemberReport(code, year, month) {
@@ -436,14 +445,42 @@
 
   function renderSecurity() {
     if (!isAdmin()) return;
+    const signatoryRows = OFFICIAL_SIGNATURE_ROLES.map((role) => {
+      const signature = signatureRecord(role);
+      const member = state.members.find((item) => item.member_code === signature.member_code);
+      return `<tr><td><strong>${esc(signatoryLabel(role))}</strong></td><td>${esc(signature.member_code || "—")}</td><td>${esc(member?.full_name || signature.display_name || "—")}</td><td>${signature.storage_path ? statusBadge("active") : `<span class="badge inactive">No Signature</span>`}</td></tr>`;
+    });
+    $("#signatoriesTable").innerHTML = table(["Office", "Member ID", "Name", "Signature"], signatoryRows);
+    $("#signatoryPresident").value = signatureRecord("president").member_code || "";
+    $("#signatoryTreasurer").value = signatureRecord("treasurer").member_code || "";
+    $("#signatoryCorporateSecretary").value = signatureRecord("corporate_secretary").member_code || "";
     const rows = state.accounts.map((a) => {
       const m = state.members.find((x) => x.member_code === a.member_code);
-      const role = a.member_code === "JRCP-022" ? "Admin" : a.member_code === "JRCP-002" ? "Treasurer" : "Member";
-      return `<tr><td>${a.member_code}</td><td>${esc(m?.full_name || "")}</td><td>${role}</td><td>${a.login_enabled ? statusBadge("active") : statusBadge("inactive")}</td><td>${Number(a.login_count).toLocaleString()}</td><td>${a.last_login_at ? dateText(a.last_login_at) : "Never"}</td><td><div class="cell-actions"><button class="btn ghost small" onclick="portal.preparePin('${a.member_code}')">Set PIN</button>${a.member_code !== "JRCP-022" && a.login_enabled ? `<button class="btn danger small" onclick="portal.disableLogin('${a.member_code}')">Disable</button>` : ""}</div></td></tr>`;
+      const accessRole = a.member_code === "JRCP-022" ? "Admin" : a.member_code === "JRCP-002" ? "Treasurer" : "Member (read-only)";
+      const offices = OFFICIAL_SIGNATURE_ROLES.filter((office) => signatureRecord(office).member_code === a.member_code).map(signatoryLabel);
+      const role = offices.length ? `${accessRole} / ${offices.join(" / ")}` : accessRole;
+      return `<tr><td>${a.member_code}</td><td>${esc(m?.full_name || "")}</td><td>${esc(role)}</td><td>${a.login_enabled ? statusBadge("active") : statusBadge("inactive")}</td><td>${Number(a.login_count).toLocaleString()}</td><td>${a.last_login_at ? dateText(a.last_login_at) : "Never"}</td><td><div class="cell-actions"><button class="btn ghost small" onclick="portal.preparePin('${a.member_code}')">Set PIN</button>${a.member_code !== "JRCP-022" && a.login_enabled ? `<button class="btn danger small" onclick="portal.disableLogin('${a.member_code}')">Disable</button>` : ""}</div></td></tr>`;
     });
     $("#accountsTable").innerHTML = table(["ID", "Name", "Role", "Login", "Count", "Last Login", "Action"], rows);
     const requestRows = state.resetRequests.map((r) => `<tr><td>${r.member_code}</td><td>${dateText(r.requested_at)}</td><td>${statusBadge(r.status === "pending" ? "inactive" : "active")}</td><td>${r.status === "pending" ? `<button class="btn ghost small" onclick="portal.preparePin('${r.member_code}')">Reset PIN</button>` : "Resolved"}</td></tr>`);
     $("#resetRequestsTable").innerHTML = table(["Member ID", "Requested", "Status", "Action"], requestRows, "No PIN reset requests.");
+  }
+
+  async function saveSignatories(event) {
+    event.preventDefault();
+    const button = $("#signatoryForm button");
+    button.disabled = true;
+    const { data, error } = await sb.rpc("dues_set_signatories", {
+      p_president: $("#signatoryPresident").value,
+      p_treasurer: $("#signatoryTreasurer").value,
+      p_corporate_secretary: $("#signatoryCorporateSecretary").value,
+    });
+    button.disabled = false;
+    if (error) return notify(error.message, "error");
+    state.signatures = state.signatures.filter((item) => !OFFICIAL_SIGNATURE_ROLES.includes(item.role)).concat(data || []);
+    await loadSignatureUrls();
+    renderAll();
+    notify("Official signatories updated. New officers can now insert their own signatures.");
   }
 
   function showView(name) {
@@ -539,6 +576,7 @@
     $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", async () => { document.body.classList.remove("print-expenses", "print-transaction"); renderReport(); await waitForImages($("#printReport")); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
     $("#printMySoaBtn").addEventListener("click", async () => { $("#reportMember").value = ownCode(); showView("reports"); renderReport(); await waitForImages($("#printReport")); window.print(); });
     $("#pinForm").addEventListener("submit", setPin);
+    $("#signatoryForm").addEventListener("submit", saveSignatories);
   }
 
   window.portal = { editMember, editPayment, deletePayment, printPaymentReceipt, editExpense, deleteExpense, printExpenseVoucher, editCash, deleteCash, preparePin, disableLogin, memberReport, saveSignature };
