@@ -20,3 +20,28 @@ input,select,textarea{width:100%;border:1px solid var(--line);background:#031309
   body.print-expenses #expensePrintReport .report-summary div,body.print-expenses #expensePrintReport .table-wrap{border-color:#999}
   body.print-expenses #expensePrintReport .report-summary span{color:#555}
 }
+
+
+.transaction-print{display:none}
+.receipt-amount{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:18px 0;padding:18px 20px;border:1px solid var(--line);border-left:5px solid var(--green);border-radius:12px;background:var(--panel-2)}
+.receipt-amount span{color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.receipt-amount strong{font-size:2rem;color:var(--green)}
+.receipt-amount.expense{border-left-color:var(--danger)}
+.receipt-amount.expense strong{color:var(--danger)}
+.receipt-details{margin:16px 0}
+.receipt-notes{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}
+.system-note{margin:18px 0 0;color:var(--muted);font-size:.82rem;text-align:center}
+
+@media print{
+  body.print-transaction #loginScreen,
+  body.print-transaction #appShell{display:none!important}
+  body.print-transaction #transactionPrint{display:block!important;background:#fff;color:#111;border:0;box-shadow:none;margin:0;padding:10mm;border-radius:0;width:100%;max-width:none}
+  body.print-transaction #transactionPrint h2,
+  body.print-transaction #transactionPrint h3{color:#111}
+  body.print-transaction #transactionPrint .report-header{border-color:#111}
+  body.print-transaction #transactionPrint .info-item,
+  body.print-transaction #transactionPrint .receipt-amount,
+  body.print-transaction #transactionPrint .receipt-notes{border-color:#999;background:#fff}
+  body.print-transaction #transactionPrint .receipt-amount strong{color:#111}
+  body.print-transaction #transactionPrint .signature-grid{margin-top:70px}
+}
