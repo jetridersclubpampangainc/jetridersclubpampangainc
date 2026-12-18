@@ -188,7 +188,17 @@
             <div class="form-actions span-2"><button class="btn primary" type="submit">Save Expense</button><button id="clearExpenseForm" class="btn ghost" type="button">Clear</button></div>
           </form>
         </article>
-        <article class="panel"><div class="toolbar no-print"><input id="expenseFilterMonth" type="month"></div><div id="expensesTable" class="table-wrap"></div></article>
+        <article class="panel">
+          <div class="toolbar no-print">
+            <label>Report period<select id="expensePeriod"><option value="month">Monthly</option><option value="year">Whole Year</option></select></label>
+            <label id="expenseMonthWrap">Month<input id="expenseFilterMonth" type="month"></label>
+            <label id="expenseYearWrap" class="hidden">Year<input id="expenseFilterYear" type="number" min="2020" max="2100"></label>
+            <button id="printExpensesBtn" class="btn primary" type="button">Print Expenses</button>
+          </div>
+          <div id="expenseSummary" class="report-summary"></div>
+          <div id="expensesTable" class="table-wrap"></div>
+        </article>
+        <article id="expensePrintReport" class="panel report-paper print-only"></article>
       </section>
 
       <section id="view-reports" class="view">
@@ -213,6 +223,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=20261218-payment-numbering"></script>
+  <script src="app.js?v=20261218-printable-expenses"></script>
 </body>
 </html>
