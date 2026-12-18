@@ -12,6 +12,7 @@
   const dateText = (value) => value ? new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric" }).format(new Date(`${String(value).slice(0, 10)}T00:00:00+08:00`)) : "—";
   const esc = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const cap = (value) => String(value || "").replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const paymentPlanLabel = (value) => value === "annual" ? "Annual ₱2,000/year" : value === "monthly" ? "Monthly ₱200/month (₱2,400/year)" : "No plan selected / No automatic arrears";
   const memberEmail = (code) => `jojopolicarpio365+${code.toLowerCase()}@gmail.com`;
   const memberPassword = (code, pin) => `JRCPI|${code}|${pin}|Secure!`;
   const isStaff = () => ["admin", "treasurer"].includes(state.profile?.role);
@@ -197,7 +198,7 @@
       const member = state.members[0], due = dueAmount(member, year, month), paid = duesPaid(member?.member_code, year), balance = Math.max(0, due - paid);
       $("#dashboardCards").innerHTML = [
         ["Member ID", member?.member_code || "—", "green", member?.full_name || ""],
-        ["Status", cap(member?.member_status), "", cap(member?.payment_plan)],
+        ["Status", cap(member?.member_status), "", paymentPlanLabel(member?.payment_plan)],
         ["Due this year", money(due), "gold", `${months[month - 1]} ${year}`],
         ["Dues paid", money(paid), "green", String(year)],
         ["Balance", money(balance), balance ? "red" : "green", balance ? "Please settle with Treasurer" : "Paid / no balance"],
@@ -223,7 +224,7 @@
     const history = state.payments.filter((p) => p.member_code === member.member_code).map((p) => `<tr><td>${dateText(p.paid_at)}</td><td>${cap(p.payment_type)}</td><td>${p.coverage_month ? months[p.coverage_month - 1] : "—"}</td><td>${cap(p.payment_method)}</td><td>${esc(p.reference_no || "—")}</td><td class="money positive">${money(p.amount)}</td></tr>`);
     const info = [
       ["Member ID", member.member_code], ["Date Joined", dateText(member.date_joined)], ["Position", member.position], ["Status", cap(member.member_status)],
-      ["Payment Plan", member.payment_plan === "monthly" ? "₱200 monthly / ₱2,400 yearly" : member.payment_plan === "annual" ? "₱2,000 yearly" : "Optional / No required dues"],
+      ["Payment Plan", paymentPlanLabel(member.payment_plan)],
       ["Current Balance", money(memberBalance(member, year, month))], ["Contact", member.contact_number || "—"], ["Email", member.email || "—"],
       ["Address", member.address || "—"], ["Birthday", dateText(member.birth_date)], ["Blood Type", member.blood_type || "—"], ["Motorcycle", member.motorcycle || "—"],
       ["Displacement", member.displacement_cc ? `${member.displacement_cc} cc` : "—"], ["Plate Number", member.plate_number || "—"], ["Emergency Contact", member.emergency_contact_name || "—"], ["Emergency Number", member.emergency_contact_number || "—"]
@@ -246,7 +247,7 @@
           : `<span class="badge inactive">PIN Not Set</span>`;
       const loginCells = showLogin ? `<td><strong>${m.member_code}</strong></td><td>${loginStatus}</td>` : "";
       const pinAction = showLogin ? `<button class="btn ghost small" onclick="portal.preparePin('${m.member_code}')">${account?.login_enabled ? "Reset PIN" : "Set PIN"}</button>` : "";
-      return `<tr><td><strong>${m.member_code}</strong></td><td>${esc(m.full_name)}</td><td>${esc(m.position)}</td><td>${statusBadge(m.member_status)}</td><td>${cap(m.payment_plan)}</td><td class="money ${balance ? "negative" : "positive"}">${money(balance)}</td>${loginCells}<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editMember('${m.member_code}')">Edit</button><button class="btn ghost small" onclick="portal.memberReport('${m.member_code}')">SOA</button>${pinAction}</div></td></tr>`;
+      return `<tr><td><strong>${m.member_code}</strong></td><td>${esc(m.full_name)}</td><td>${esc(m.position)}</td><td>${statusBadge(m.member_status)}</td><td>${esc(paymentPlanLabel(m.payment_plan))}</td><td class="money ${balance ? "negative" : "positive"}">${money(balance)}</td>${loginCells}<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editMember('${m.member_code}')">Edit</button><button class="btn ghost small" onclick="portal.memberReport('${m.member_code}')">SOA</button>${pinAction}</div></td></tr>`;
     });
     const headers = ["ID", "Name", "Position", "Status", "Plan", "Balance"];
     if (showLogin) headers.push("Username", "PIN / Login");
@@ -319,7 +320,7 @@
     const expenses = state.expenses.filter((e) => String(e.spent_at).startsWith(ym)).reduce((s, e) => s + Number(e.amount), 0);
     const arrears = state.members.map((m) => ({ m, balance: memberBalance(m, year, month) })).filter((x) => x.balance > 0);
     const balances = accountBalances();
-    const rows = arrears.map(({ m, balance }) => `<tr><td>${m.member_code}</td><td>${esc(m.full_name)}</td><td>${statusBadge(m.member_status)}</td><td>${cap(m.payment_plan)}</td><td class="money">${money(duesPaid(m.member_code, year))}</td><td class="money negative">${money(balance)}</td></tr>`);
+    const rows = arrears.map(({ m, balance }) => `<tr><td>${m.member_code}</td><td>${esc(m.full_name)}</td><td>${statusBadge(m.member_status)}</td><td>${esc(paymentPlanLabel(m.payment_plan))}</td><td class="money">${money(duesPaid(m.member_code, year))}</td><td class="money negative">${money(balance)}</td></tr>`);
     const statuses = ["active", "inactive", "provisionary", "honorary"].map((s) => `${cap(s)}: ${state.members.filter((m) => m.member_status === s).length}`).join(" • ");
     $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Monthly Dues & Financial Report</h2><p>${months[month - 1]} ${year}</p></div><div class="report-summary"><div><span>Total Collection</span><strong>${money(collection)}</strong></div><div><span>Total Expenses</span><strong>${money(expenses)}</strong></div><div><span>Net This Month</span><strong>${money(collection - expenses)}</strong></div><div><span>Total Arrears</span><strong>${money(arrears.reduce((s, x) => s + x.balance, 0))}</strong></div><div><span>Cash on Hand</span><strong>${money(balances.cash_on_hand)}</strong></div><div><span>Cash in Bank</span><strong>${money(balances.bank)}</strong></div><div><span>GCash</span><strong>${money(balances.gcash)}</strong></div></div><p><strong>Member status:</strong> ${statuses}</p><h3>Members with Arrears</h3><div class="table-wrap">${table(["ID", "Member", "Status", "Plan", "Paid", "Arrears"], rows, "No arrears for this period.")}</div><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer</small></div><div class="signature-line">JOJO POLICARPIO<br><small>Administrator</small></div></div>`;
   }
@@ -330,7 +331,7 @@
     const payments = state.payments.filter((p) => p.member_code === code && Number(p.dues_year) === year);
     const rows = payments.map((p) => `<tr><td>${dateText(p.paid_at)}</td><td>${cap(p.payment_type)}</td><td>${p.coverage_month ? months[p.coverage_month - 1] : "—"}</td><td>${cap(p.payment_method)}</td><td>${esc(p.reference_no || "—")}</td><td class="money">${money(p.amount)}</td></tr>`);
     const due = dueAmount(member, year, month), paid = duesPaid(code, year), balance = Math.max(0, due - paid);
-    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Member Statement of Account</h2><p>As of ${months[month - 1]} ${year}</p></div><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><p>${member.member_code} • ${esc(member.position)}</p>${statusBadge(member.member_status)}</div></div><div class="report-summary"><div><span>Payment Plan</span><strong>${cap(member.payment_plan)}</strong></div><div><span>Amount Due</span><strong>${money(due)}</strong></div><div><span>Dues Paid</span><strong>${money(paid)}</strong></div><div><span>Balance</span><strong>${money(balance)}</strong></div></div><h3>Payment History — ${year}</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Reference", "Amount"], rows, "No payments recorded for this year.")}</div><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer</small></div><div class="signature-line">${esc(member.full_name)}<br><small>Member</small></div></div>`;
+    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Member Statement of Account</h2><p>As of ${months[month - 1]} ${year}</p></div><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><p>${member.member_code} • ${esc(member.position)}</p>${statusBadge(member.member_status)}</div></div><div class="report-summary"><div><span>Payment Plan</span><strong>${esc(paymentPlanLabel(member.payment_plan))}</strong></div><div><span>Amount Due</span><strong>${money(due)}</strong></div><div><span>Dues Paid</span><strong>${money(paid)}</strong></div><div><span>Balance</span><strong>${money(balance)}</strong></div></div><h3>Payment History — ${year}</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Reference", "Amount"], rows, "No payments recorded for this year.")}</div><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer</small></div><div class="signature-line">${esc(member.full_name)}<br><small>Member</small></div></div>`;
   }
 
   function renderSecurity() {
@@ -369,7 +370,7 @@
     showView("members"); $("#memberForm").scrollIntoView({ behavior: "smooth" });
   }
 
-  function clearMemberForm() { $("#memberForm").reset(); $("#memberOriginalCode").value = ""; $("#memberPosition").value = "Member"; $("#memberPlanStart").value = "2026-01-01"; }
+  function clearMemberForm() { $("#memberForm").reset(); $("#memberOriginalCode").value = ""; $("#memberPosition").value = "Member"; $("#memberPlan").value = "optional"; $("#memberPlanStart").value = "2026-01-01"; }
 
   async function savePayment(event) {
     event.preventDefault();
