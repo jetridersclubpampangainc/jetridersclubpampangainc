@@ -307,10 +307,8 @@
   function printExpenses() {
     renderExpensePrintReport();
     document.body.classList.add("print-expenses");
-    setTimeout(() => {
-      window.print();
-      setTimeout(() => document.body.classList.remove("print-expenses"), 250);
-    }, 100);
+    window.addEventListener("afterprint", () => document.body.classList.remove("print-expenses"), { once: true });
+    window.print();
   }
 
   function renderReport() {
@@ -420,7 +418,7 @@
     $("#paymentForm").addEventListener("submit", savePayment); $("#clearPaymentForm").addEventListener("click", clearPaymentForm); $("#paymentSearch").addEventListener("input", renderPayments); $("#paymentFilterMonth").addEventListener("change", renderPayments);
     $("#expenseForm").addEventListener("submit", saveExpense); $("#clearExpenseForm").addEventListener("click", clearExpenseForm); $("#expensePeriod").addEventListener("change", renderExpenses); $("#expenseFilterMonth").addEventListener("change", renderExpenses); $("#expenseFilterYear").addEventListener("change", renderExpenses); $("#printExpensesBtn").addEventListener("click", printExpenses);
     $("#cashForm").addEventListener("submit", saveCash); $("#clearCashForm").addEventListener("click", clearCashForm);
-    $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", () => { renderReport(); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
+    $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", () => { document.body.classList.remove("print-expenses"); renderReport(); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
     $("#printMySoaBtn").addEventListener("click", () => { $("#reportMember").value = ownCode(); showView("reports"); renderReport(); setTimeout(() => window.print(), 150); });
     $("#pinForm").addEventListener("submit", setPin);
   }
