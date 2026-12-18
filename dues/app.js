@@ -221,7 +221,8 @@
     const member = state.members.find((m) => m.member_code === ownCode()) || state.members[0];
     if (!member) return $("#myProfile").innerHTML = `<div class="panel empty">Profile not found.</div>`;
     const year = Number(phDate().slice(0, 4)), month = Number(phDate().slice(5, 7));
-    const history = state.payments.filter((p) => p.member_code === member.member_code).map((p) => `<tr><td>${dateText(p.paid_at)}</td><td>${cap(p.payment_type)}</td><td>${p.coverage_month ? months[p.coverage_month - 1] : "—"}</td><td>${cap(p.payment_method)}</td><td>${esc(p.reference_no || "—")}</td><td class="money positive">${money(p.amount)}</td></tr>`);
+    const history = state.payments.filter((p) => p.member_code === member.member_code).map((p) => `<tr><td>${dateText(p.paid_at)}</td><td>${cap(p.payment_type)}</td><td>${p.coverage_month ? months[p.coverage_month - 1] : "—"}</td><td>${cap(p.payment_method)}</td><td>${esc(p.reference_no || "—")}</td><td class="money positive">${money(p.amount)}</td><td><button class="btn primary small" onclick="portal.printPaymentReceipt('${p.id}')">Print</button></td></tr>`);
+
     const info = [
       ["Member ID", member.member_code], ["Date Joined", dateText(member.date_joined)], ["Position", member.position], ["Status", cap(member.member_status)],
       ["Payment Plan", paymentPlanLabel(member.payment_plan)],
@@ -229,7 +230,7 @@
       ["Address", member.address || "—"], ["Birthday", dateText(member.birth_date)], ["Blood Type", member.blood_type || "—"], ["Motorcycle", member.motorcycle || "—"],
       ["Displacement", member.displacement_cc ? `${member.displacement_cc} cc` : "—"], ["Plate Number", member.plate_number || "—"], ["Emergency Contact", member.emergency_contact_name || "—"], ["Emergency Number", member.emergency_contact_number || "—"]
     ];
-    $("#myProfile").innerHTML = `<article class="panel"><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><div>${statusBadge(member.member_status)} ${roleBadge(state.profile.role)}</div></div></div><div class="info-grid">${info.map(([k, v]) => `<div class="info-item"><span>${k}</span><strong>${esc(v)}</strong></div>`).join("")}</div></article><article class="panel"><h3>Payment History</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Reference", "Amount"], history, "No payment history yet.")}</div></article><article class="panel"><h3>Official Payment Channels</h3>${channelsHtml()}</article>`;
+    $("#myProfile").innerHTML = `<article class="panel"><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><div>${statusBadge(member.member_status)} ${roleBadge(state.profile.role)}</div></div></div><div class="info-grid">${info.map(([k, v]) => `<div class="info-item"><span>${k}</span><strong>${esc(v)}</strong></div>`).join("")}</div></article><article class="panel"><h3>Payment History</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Receipt No.", "Amount", "Receipt"], history, "No payment history yet.")}</div></article><article class="panel"><h3>Official Payment Channels</h3>${channelsHtml()}</article>`;
   }
 
   function renderMembers() {
@@ -258,8 +259,10 @@
   function renderPayments() {
     if (!isStaff()) return;
     const q = $("#paymentSearch").value.trim().toLowerCase(), ym = $("#paymentFilterMonth").value;
-    const rows = state.payments.filter((p) => (!ym || String(p.paid_at).startsWith(ym)) && (!q || `${p.member_code} ${p.reference_no || ""} ${p.notes || ""} ${state.members.find((m) => m.member_code === p.member_code)?.full_name || ""}`.toLowerCase().includes(q))).map((p, index) => `<tr><td><strong>${index + 1}</strong></td><td>${dateText(p.paid_at)}</td><td>${p.member_code}<br><small>${esc(state.members.find((m) => m.member_code === p.member_code)?.full_name || "")}</small></td><td>${cap(p.payment_type)}${p.coverage_month ? `<br><small>${months[p.coverage_month - 1]} ${p.dues_year}</small>` : ""}</td><td>${cap(p.payment_method)}</td><td>${esc(p.reference_no || "—")}</td><td class="money positive">${money(p.amount)}</td><td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editPayment('${p.id}')">Edit</button><button class="btn danger small" onclick="portal.deletePayment('${p.id}')">Delete</button></div></td></tr>`);
-    $("#paymentsTable").innerHTML = table(["No.", "Date", "Member", "Coverage", "Method", "Reference", "Amount", "Action"], rows);
+    const rows = state.payments
+      .filter((p) => (!ym || String(p.paid_at).startsWith(ym)) && (!q || `${p.member_code} ${p.reference_no || ""} ${p.notes || ""} ${state.members.find((m) => m.member_code === p.member_code)?.full_name || ""}`.toLowerCase().includes(q)))
+      .map((p, index) => `<tr><td><strong>${index + 1}</strong></td><td>${dateText(p.paid_at)}</td><td>${p.member_code}<br><small>${esc(state.members.find((m) => m.member_code === p.member_code)?.full_name || "")}</small></td><td>${cap(p.payment_type)}${p.coverage_month ? `<br><small>${months[p.coverage_month - 1]} ${p.dues_year}</small>` : ""}</td><td>${cap(p.payment_method)}</td><td>${esc(p.reference_no || "—")}</td><td class="money positive">${money(p.amount)}</td><td><div class="cell-actions"><button class="btn primary small" onclick="portal.printPaymentReceipt('${p.id}')">Print Receipt</button><button class="btn ghost small" onclick="portal.editPayment('${p.id}')">Edit</button><button class="btn danger small" onclick="portal.deletePayment('${p.id}')">Delete</button></div></td></tr>`);
+    $("#paymentsTable").innerHTML = table(["No.", "Date", "Member", "Coverage", "Method", "Receipt No.", "Amount", "Action"], rows);
   }
 
   function renderFunds() {
@@ -289,12 +292,13 @@
     $("#expenseMonthWrap").classList.toggle("hidden", mode === "year");
     $("#expenseYearWrap").classList.toggle("hidden", mode !== "year");
     const editable = isStaff();
-    const rows = entries.map((e, index) => `<tr><td><strong>${index + 1}</strong></td><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.notes ? `<br><small>${esc(e.notes)}</small>` : ""}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money negative">${money(e.amount)}</td>${editable ? `<td><div class="cell-actions"><button class="btn ghost small" onclick="portal.editExpense('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteExpense('${e.id}')">Delete</button></div></td>` : ""}</tr>`);
-    const headers = ["No.", "Date", "Category", "Description", "Source", "Reference", "Amount"];
-    if (editable) headers.push("Action");
+    const rows = entries.map((e, index) => {
+      const staffActions = editable ? `<button class="btn ghost small" onclick="portal.editExpense('${e.id}')">Edit</button><button class="btn danger small" onclick="portal.deleteExpense('${e.id}')">Delete</button>` : "";
+      return `<tr><td><strong>${index + 1}</strong></td><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.notes ? `<br><small>${esc(e.notes)}</small>` : ""}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money negative">${money(e.amount)}</td><td><div class="cell-actions"><button class="btn primary small" onclick="portal.printExpenseVoucher('${e.id}')">Print Voucher</button>${staffActions}</div></td></tr>`;
+    });
     const total = entries.reduce((sum, e) => sum + Number(e.amount), 0);
     $("#expenseSummary").innerHTML = `<div><span>Report Period</span><strong>${esc(label)}</strong></div><div><span>Expense Entries</span><strong>${entries.length.toLocaleString()}</strong></div><div><span>Total Expenses</span><strong class="negative">${money(total)}</strong></div>`;
-    $("#expensesTable").innerHTML = table(headers, rows, "No expenses recorded for this period.");
+    $("#expensesTable").innerHTML = table(["No.", "Date", "Category", "Description", "Source", "Voucher No.", "Amount", "Action"], rows, "No expenses recorded for this period.");
   }
 
   function renderExpensePrintReport() {
@@ -307,9 +311,34 @@
 
   function printExpenses() {
     renderExpensePrintReport();
+    document.body.classList.remove("print-transaction");
     document.body.classList.add("print-expenses");
     window.addEventListener("afterprint", () => document.body.classList.remove("print-expenses"), { once: true });
     window.print();
+  }
+
+  function printTransaction(html) {
+    document.body.classList.remove("print-expenses");
+    $("#transactionPrint").innerHTML = html;
+    document.body.classList.add("print-transaction");
+    window.addEventListener("afterprint", () => document.body.classList.remove("print-transaction"), { once: true });
+    window.print();
+  }
+
+  function printPaymentReceipt(id) {
+    const payment = state.payments.find((p) => p.id === id);
+    if (!payment) return notify("Payment record not found.", "error");
+    if (!isStaff() && payment.member_code !== ownCode()) return notify("You can only print your own receipt.", "error");
+    const member = state.members.find((m) => m.member_code === payment.member_code);
+    const coverage = payment.coverage_month ? `${months[payment.coverage_month - 1]} ${payment.dues_year}` : payment.payment_type === "annual" ? `Whole Year ${payment.dues_year}` : "Not specified";
+    const title = payment.payment_type === "membership_fee" ? "Membership Fee Receipt" : payment.payment_type === "donation" ? "Donation Receipt" : "Monthly Dues Receipt";
+    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>${title}</h2><p>Receipt No. <strong>${esc(payment.reference_no || "Pending")}</strong></p></div><div class="receipt-amount"><span>Amount Received</span><strong>${money(payment.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Payment Date</span><strong>${dateText(payment.paid_at)}</strong></div><div class="info-item"><span>Member ID</span><strong>${esc(payment.member_code)}</strong></div><div class="info-item"><span>Received From</span><strong>${esc(member?.full_name || payment.member_code)}</strong></div><div class="info-item"><span>Payment Type</span><strong>${esc(cap(payment.payment_type))}</strong></div><div class="info-item"><span>Coverage</span><strong>${esc(coverage)}</strong></div><div class="info-item"><span>Payment Method</span><strong>${esc(cap(payment.payment_method))}</strong></div><div class="info-item"><span>Destination</span><strong>${esc(cap(payment.destination_account))}</strong></div><div class="info-item"><span>Reference / Receipt</span><strong>${esc(payment.reference_no || "—")}</strong></div></div>${payment.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(payment.notes)}</div>` : ""}<p class="system-note">This is a system-generated receipt from the JETRIDERS Dues Portal.</p><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer / Received by</small></div><div class="signature-line">${esc(member?.full_name || "Member")}<br><small>Member</small></div></div>`);
+  }
+
+  function printExpenseVoucher(id) {
+    const expense = state.expenses.find((e) => e.id === id);
+    if (!expense) return notify("Expense record not found.", "error");
+    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Voucher</h2><p>Voucher No. <strong>${esc(expense.reference_no || "Pending")}</strong></p></div><div class="receipt-amount expense"><span>Amount Disbursed</span><strong>${money(expense.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Expense Date</span><strong>${dateText(expense.spent_at)}</strong></div><div class="info-item"><span>Category</span><strong>${esc(expense.category)}</strong></div><div class="info-item"><span>Description</span><strong>${esc(expense.description)}</strong></div><div class="info-item"><span>Source Account</span><strong>${esc(cap(expense.source_account))}</strong></div><div class="info-item"><span>Reference / Voucher</span><strong>${esc(expense.reference_no || "—")}</strong></div></div>${expense.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(expense.notes)}</div>` : ""}<p class="system-note">This is a system-generated expense voucher from the JETRIDERS Dues Portal.</p><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer / Prepared by</small></div><div class="signature-line">JOJO L. POLICARPIO<br><small>Administrator / Approved by</small></div></div>`);
   }
 
   function renderReport() {
@@ -374,17 +403,34 @@
 
   async function savePayment(event) {
     event.preventDefault();
-    const id = $("#paymentId").value, payload = { member_code: $("#paymentMember").value, paid_at: $("#paymentDate").value, amount: Number($("#paymentAmount").value), payment_type: $("#paymentType").value, dues_year: Number($("#paymentYear").value), coverage_month: Number($("#paymentMonth").value) || null, payment_method: $("#paymentMethod").value, destination_account: $("#paymentDestination").value, reference_no: $("#paymentReference").value.trim() || null, notes: $("#paymentNotes").value.trim() || null };
-    const result = id ? await sb.from("dues_payments").update(payload).eq("id", id) : await sb.from("dues_payments").insert(payload);
+    const id = $("#paymentId").value;
+    const payload = { member_code: $("#paymentMember").value, paid_at: $("#paymentDate").value, amount: Number($("#paymentAmount").value), payment_type: $("#paymentType").value, dues_year: Number($("#paymentYear").value), coverage_month: Number($("#paymentMonth").value) || null, payment_method: $("#paymentMethod").value, destination_account: $("#paymentDestination").value, reference_no: $("#paymentReference").value.trim() || null, notes: $("#paymentNotes").value.trim() || null };
+    const query = id ? sb.from("dues_payments").update(payload).eq("id", id) : sb.from("dues_payments").insert(payload);
+    const result = await query.select().single();
     if (result.error) return notify(result.error.message, "error");
-    clearPaymentForm(); await loadData(); notify("Payment saved.");
+    const receipt = result.data?.reference_no || payload.reference_no || "Generated";
+    clearPaymentForm();
+    await loadData();
+    notify(`Payment saved. Receipt: ${receipt}`);
   }
 
   function editPayment(id) { const p = state.payments.find((x) => x.id === id); if (!p) return; const fields = { paymentId: p.id, paymentMember: p.member_code, paymentDate: p.paid_at, paymentAmount: p.amount, paymentType: p.payment_type, paymentYear: p.dues_year, paymentMonth: p.coverage_month, paymentMethod: p.payment_method, paymentDestination: p.destination_account, paymentReference: p.reference_no, paymentNotes: p.notes }; Object.entries(fields).forEach(([key, value]) => $(`#${key}`).value = value || ""); showView("payments"); $("#paymentForm").scrollIntoView({ behavior: "smooth" }); }
   function clearPaymentForm() { $("#paymentForm").reset(); $("#paymentId").value = ""; $("#paymentDate").value = phDate(); $("#paymentYear").value = phDate().slice(0, 4); }
   async function deletePayment(id) { if (!confirm("Delete this payment record? The action will be logged.")) return; const { error } = await sb.from("dues_payments").delete().eq("id", id); if (error) return notify(error.message, "error"); await loadData(); notify("Payment deleted."); }
 
-  async function saveExpense(event) { event.preventDefault(); const id = $("#expenseId").value, payload = { spent_at: $("#expenseDate").value, category: $("#expenseCategory").value.trim(), description: $("#expenseDescription").value.trim(), amount: Number($("#expenseAmount").value), source_account: $("#expenseSource").value, reference_no: $("#expenseReference").value.trim() || null, notes: $("#expenseNotes").value.trim() || null }; const result = id ? await sb.from("dues_expenses").update(payload).eq("id", id) : await sb.from("dues_expenses").insert(payload); if (result.error) return notify(result.error.message, "error"); clearExpenseForm(); await loadData(); notify("Expense saved."); }
+  async function saveExpense(event) {
+    event.preventDefault();
+    const id = $("#expenseId").value;
+    const payload = { spent_at: $("#expenseDate").value, category: $("#expenseCategory").value.trim(), description: $("#expenseDescription").value.trim(), amount: Number($("#expenseAmount").value), source_account: $("#expenseSource").value, reference_no: $("#expenseReference").value.trim() || null, notes: $("#expenseNotes").value.trim() || null };
+    const query = id ? sb.from("dues_expenses").update(payload).eq("id", id) : sb.from("dues_expenses").insert(payload);
+    const result = await query.select().single();
+    if (result.error) return notify(result.error.message, "error");
+    const reference = result.data?.reference_no || payload.reference_no || "Generated";
+    clearExpenseForm();
+    await loadData();
+    notify(`Expense saved. Voucher: ${reference}`);
+  }
+
   function editExpense(id) { const e = state.expenses.find((x) => x.id === id); if (!e) return; const fields = { expenseId: e.id, expenseDate: e.spent_at, expenseCategory: e.category, expenseDescription: e.description, expenseAmount: e.amount, expenseSource: e.source_account, expenseReference: e.reference_no, expenseNotes: e.notes }; Object.entries(fields).forEach(([key, value]) => $(`#${key}`).value = value || ""); showView("expenses"); $("#expenseForm").scrollIntoView({ behavior: "smooth" }); }
   function clearExpenseForm() { $("#expenseForm").reset(); $("#expenseId").value = ""; $("#expenseDate").value = phDate(); }
   async function deleteExpense(id) { if (!confirm("Delete this expense? The action will be logged.")) return; const { error } = await sb.from("dues_expenses").delete().eq("id", id); if (error) return notify(error.message, "error"); await loadData(); notify("Expense deleted."); }
@@ -419,12 +465,12 @@
     $("#paymentForm").addEventListener("submit", savePayment); $("#clearPaymentForm").addEventListener("click", clearPaymentForm); $("#paymentSearch").addEventListener("input", renderPayments); $("#paymentFilterMonth").addEventListener("change", renderPayments);
     $("#expenseForm").addEventListener("submit", saveExpense); $("#clearExpenseForm").addEventListener("click", clearExpenseForm); $("#expensePeriod").addEventListener("change", renderExpenses); $("#expenseFilterMonth").addEventListener("change", renderExpenses); $("#expenseFilterYear").addEventListener("change", renderExpenses); $("#printExpensesBtn").addEventListener("click", printExpenses);
     $("#cashForm").addEventListener("submit", saveCash); $("#clearCashForm").addEventListener("click", clearCashForm);
-    $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", () => { document.body.classList.remove("print-expenses"); renderReport(); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
+    $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", () => { document.body.classList.remove("print-expenses", "print-transaction"); renderReport(); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
     $("#printMySoaBtn").addEventListener("click", () => { $("#reportMember").value = ownCode(); showView("reports"); renderReport(); setTimeout(() => window.print(), 150); });
     $("#pinForm").addEventListener("submit", setPin);
   }
 
-  window.portal = { editMember, editPayment, deletePayment, editExpense, deleteExpense, editCash, deleteCash, preparePin, disableLogin, memberReport };
+  window.portal = { editMember, editPayment, deletePayment, printPaymentReceipt, editExpense, deleteExpense, printExpenseVoucher, editCash, deleteCash, preparePin, disableLogin, memberReport };
 
   async function init() {
     for (let i = 1; i <= 12; i++) $("#paymentMonth").insertAdjacentHTML("beforeend", `<option value="${i}">${months[i - 1]}</option>`);
