@@ -209,6 +209,16 @@
 
       <section id="view-security" class="view" data-admin>
         <div class="page-title"><div><p class="eyebrow">Admin only</p><h2>Member Login Access</h2></div></div>
+        <article class="panel no-print"><h3>Official Signatories</h3>
+          <p class="muted">Assign the current President, Treasurer, and Corporate Secretary. After an election, change the officer here; the new officer can insert a signature from My Profile, while the former officer immediately loses signature access.</p>
+          <form id="signatoryForm" class="form-grid compact">
+            <label>President<select id="signatoryPresident" required></select></label>
+            <label>Treasurer<select id="signatoryTreasurer" required></select></label>
+            <label>Corporate Secretary<select id="signatoryCorporateSecretary" required></select></label>
+            <div class="form-actions"><button class="btn primary" type="submit">Save Official Signatories</button></div>
+          </form>
+          <div id="signatoriesTable" class="table-wrap signatories-table"></div>
+        </article>
         <article class="panel no-print"><h3>Issue / Reset Member PIN</h3>
           <form id="pinForm" class="form-grid compact">
             <label>Member<select id="pinMember" required></select></label>
@@ -225,6 +235,6 @@
 
   <article id="transactionPrint" class="report-paper transaction-print print-only"></article>
 
-  <script src="app.js?v=20261218-signatures-v1"></script>
+  <script src="app.js?v=20261218-officer-signatures-v2"></script>
 </body>
 </html>
