@@ -20,7 +20,7 @@
   const ownCode = () => state.profile?.member_code;
   const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-  const state = { user: null, profile: null, members: [], payments: [], expenses: [], cash: [], channels: [], accounts: [], resetRequests: [], fundBalances: { cash_on_hand: 0, bank: 0, gcash: 0 } };
+  const state = { user: null, profile: null, members: [], payments: [], expenses: [], cash: [], channels: [], accounts: [], resetRequests: [], signatures: [], signatureUrls: {}, fundBalances: { cash_on_hand: 0, bank: 0, gcash: 0 } };
   let toastTimer;
   let recoveryMode = false;
 
@@ -48,6 +48,71 @@
   function table(headers, rows, empty = "No records yet.") {
     if (!rows.length) return `<div class="empty">${esc(empty)}</div>`;
     return `<table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  }
+
+  function signatureRecord(role) {
+    return state.signatures.find((item) => item.role === role) || {
+      role,
+      display_name: role === "treasurer" ? "ARLENE C. PINEDA" : "JOJO L. POLICARPIO",
+      storage_path: null,
+    };
+  }
+
+  function officialSignature(role, label) {
+    const record = signatureRecord(role), url = state.signatureUrls[role];
+    return `<div class="signature-cell"><div class="signature-space">${url ? `<img class="signature-image" src="${esc(url)}" alt="${esc(cap(role))} signature">` : ""}</div><div class="signature-line"><strong>${esc(record.display_name)}</strong><br><small>${esc(label)}</small></div></div>`;
+  }
+
+  function blankSignature(name, label) {
+    return `<div class="signature-cell"><div class="signature-space"></div><div class="signature-line"><strong>${esc(name)}</strong><br><small>${esc(label)}</small></div></div>`;
+  }
+
+  async function loadSignatureUrls() {
+    state.signatureUrls = {};
+    await Promise.all(state.signatures.filter((item) => item.storage_path).map(async (item) => {
+      const { data, error } = await sb.storage.from("dues-signatures").createSignedUrl(item.storage_path, 14400);
+      if (!error && data?.signedUrl) state.signatureUrls[item.role] = `${data.signedUrl}&v=${encodeURIComponent(item.updated_at || "")}`;
+    }));
+  }
+
+  async function waitForImages(root = document) {
+    const pending = [...root.querySelectorAll("img")].filter((img) => !img.complete);
+    await Promise.all(pending.map((img) => new Promise((resolve) => {
+      const done = () => resolve();
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+      setTimeout(done, 3000);
+    })));
+  }
+
+  async function saveSignature(event) {
+    const input = event.target, file = input.files?.[0], role = state.profile?.role;
+    if (!file || !isStaff()) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      input.value = "";
+      return notify("Use a PNG, JPG, or WebP signature image.", "error");
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      input.value = "";
+      return notify("Signature image must be 2 MB or smaller.", "error");
+    }
+    input.disabled = true;
+    notify("Uploading official signature...");
+    const path = `${role}/signature`;
+    const { error: uploadError } = await sb.storage.from("dues-signatures").upload(path, file, { upsert: true, contentType: file.type, cacheControl: "60" });
+    if (uploadError) {
+      input.disabled = false;
+      input.value = "";
+      return notify(uploadError.message, "error");
+    }
+    const { data, error } = await sb.from("dues_signatures").update({ storage_path: path, updated_by: state.user.id }).eq("role", role).select().single();
+    input.disabled = false;
+    input.value = "";
+    if (error) return notify(error.message, "error");
+    state.signatures = state.signatures.filter((item) => item.role !== role).concat(data);
+    await loadSignatureUrls();
+    renderAll();
+    notify("Signature saved and added to printable documents.");
   }
 
   function dueAmount(member, year, cutoffMonth = 12) {
@@ -132,9 +197,11 @@
       sb.from("dues_members").select("*").order("member_code"),
       sb.from("dues_payments").select("*").order("paid_at", { ascending: false }).order("created_at", { ascending: false }),
       sb.from("dues_payment_channels").select("*").eq("active", true).order("id"),
+      sb.from("dues_signatures").select("*").order("role"),
     ]);
     basic.forEach((result) => { if (result.error) throw result.error; });
-    [state.members, state.payments, state.channels] = basic.map((result) => result.data || []);
+    [state.members, state.payments, state.channels, state.signatures] = basic.map((result) => result.data || []);
+    await loadSignatureUrls();
 
     const finance = await Promise.all([
       sb.from("dues_expenses").select("*").order("spent_at", { ascending: false }),
@@ -230,7 +297,9 @@
       ["Address", member.address || "—"], ["Birthday", dateText(member.birth_date)], ["Blood Type", member.blood_type || "—"], ["Motorcycle", member.motorcycle || "—"],
       ["Displacement", member.displacement_cc ? `${member.displacement_cc} cc` : "—"], ["Plate Number", member.plate_number || "—"], ["Emergency Contact", member.emergency_contact_name || "—"], ["Emergency Number", member.emergency_contact_number || "—"]
     ];
-    $("#myProfile").innerHTML = `<article class="panel"><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><div>${statusBadge(member.member_status)} ${roleBadge(state.profile.role)}</div></div></div><div class="info-grid">${info.map(([k, v]) => `<div class="info-item"><span>${k}</span><strong>${esc(v)}</strong></div>`).join("")}</div></article><article class="panel"><h3>Payment History</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Receipt No.", "Amount", "Receipt"], history, "No payment history yet.")}</div></article><article class="panel"><h3>Official Payment Channels</h3>${channelsHtml()}</article>`;
+    const signature = signatureRecord(state.profile.role), signatureUrl = state.signatureUrls[state.profile.role];
+    const signaturePanel = isStaff() ? `<article class="panel no-print"><h3>Official Signature</h3><p class="muted">Upload your own signature for Monthly Dues receipts, Expense vouchers, SOA, and financial reports.</p><div class="signature-manager"><div class="signature-preview">${signatureUrl ? `<img src="${esc(signatureUrl)}" alt="Saved signature">` : `<span>No signature uploaded</span>`}</div><div><strong>${esc(signature.display_name)}</strong><p class="muted">${esc(cap(state.profile.role))} • PNG, JPG, or WebP • Maximum 2 MB</p><label class="btn primary signature-upload">${signatureUrl ? "Replace Signature" : "Insert Signature"}<input type="file" accept="image/png,image/jpeg,image/webp" onchange="portal.saveSignature(event)"></label></div></div></article>` : "";
+    $("#myProfile").innerHTML = `<article class="panel"><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><div>${statusBadge(member.member_status)} ${roleBadge(state.profile.role)}</div></div></div><div class="info-grid">${info.map(([k, v]) => `<div class="info-item"><span>${k}</span><strong>${esc(v)}</strong></div>`).join("")}</div></article>${signaturePanel}<article class="panel"><h3>Payment History</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Receipt No.", "Amount", "Receipt"], history, "No payment history yet.")}</div></article><article class="panel"><h3>Official Payment Channels</h3>${channelsHtml()}</article>`;
   }
 
   function renderMembers() {
@@ -306,21 +375,23 @@
     const total = entries.reduce((sum, e) => sum + Number(e.amount), 0);
     const sourceTotal = (source) => entries.filter((e) => e.source_account === source).reduce((sum, e) => sum + Number(e.amount), 0);
     const rows = entries.map((e, index) => `<tr><td>${index + 1}</td><td>${dateText(e.spent_at)}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.notes ? `<br><small>${esc(e.notes)}</small>` : ""}</td><td>${cap(e.source_account)}</td><td>${esc(e.reference_no || "—")}</td><td class="money">${money(e.amount)}</td></tr>`);
-    $("#expensePrintReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Report</h2><p>${esc(label)}</p></div><div class="report-summary"><div><span>Total Expenses</span><strong>${money(total)}</strong></div><div><span>Transactions</span><strong>${entries.length.toLocaleString()}</strong></div><div><span>Cash on Hand</span><strong>${money(sourceTotal("cash_on_hand"))}</strong></div><div><span>Cash in Bank</span><strong>${money(sourceTotal("bank"))}</strong></div><div><span>GCash</span><strong>${money(sourceTotal("gcash"))}</strong></div></div><h3>Expense Details</h3><div class="table-wrap">${table(["No.", "Date", "Category", "Description", "Source", "Reference", "Amount"], rows, "No expenses recorded for this period.")}</div><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer</small></div><div class="signature-line">JOJO POLICARPIO<br><small>Administrator</small></div></div>`;
+    $("#expensePrintReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Report</h2><p>${esc(label)}</p></div><div class="report-summary"><div><span>Total Expenses</span><strong>${money(total)}</strong></div><div><span>Transactions</span><strong>${entries.length.toLocaleString()}</strong></div><div><span>Cash on Hand</span><strong>${money(sourceTotal("cash_on_hand"))}</strong></div><div><span>Cash in Bank</span><strong>${money(sourceTotal("bank"))}</strong></div><div><span>GCash</span><strong>${money(sourceTotal("gcash"))}</strong></div></div><h3>Expense Details</h3><div class="table-wrap">${table(["No.", "Date", "Category", "Description", "Source", "Reference", "Amount"], rows, "No expenses recorded for this period.")}</div><div class="signature-grid">${officialSignature("treasurer", "Treasurer")}${officialSignature("admin", "Administrator")}</div>`;
   }
 
-  function printExpenses() {
+  async function printExpenses() {
     renderExpensePrintReport();
     document.body.classList.remove("print-transaction");
     document.body.classList.add("print-expenses");
+    await waitForImages($("#expensePrintReport"));
     window.addEventListener("afterprint", () => document.body.classList.remove("print-expenses"), { once: true });
     window.print();
   }
 
-  function printTransaction(html) {
+  async function printTransaction(html) {
     document.body.classList.remove("print-expenses");
     $("#transactionPrint").innerHTML = html;
     document.body.classList.add("print-transaction");
+    await waitForImages($("#transactionPrint"));
     window.addEventListener("afterprint", () => document.body.classList.remove("print-transaction"), { once: true });
     window.print();
   }
@@ -332,13 +403,13 @@
     const member = state.members.find((m) => m.member_code === payment.member_code);
     const coverage = payment.coverage_month ? `${months[payment.coverage_month - 1]} ${payment.dues_year}` : payment.payment_type === "annual" ? `Whole Year ${payment.dues_year}` : "Not specified";
     const title = payment.payment_type === "membership_fee" ? "Membership Fee Receipt" : payment.payment_type === "donation" ? "Donation Receipt" : "Monthly Dues Receipt";
-    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>${title}</h2><p>Receipt No. <strong>${esc(payment.reference_no || "Pending")}</strong></p></div><div class="receipt-amount"><span>Amount Received</span><strong>${money(payment.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Payment Date</span><strong>${dateText(payment.paid_at)}</strong></div><div class="info-item"><span>Member ID</span><strong>${esc(payment.member_code)}</strong></div><div class="info-item"><span>Received From</span><strong>${esc(member?.full_name || payment.member_code)}</strong></div><div class="info-item"><span>Payment Type</span><strong>${esc(cap(payment.payment_type))}</strong></div><div class="info-item"><span>Coverage</span><strong>${esc(coverage)}</strong></div><div class="info-item"><span>Payment Method</span><strong>${esc(cap(payment.payment_method))}</strong></div><div class="info-item"><span>Destination</span><strong>${esc(cap(payment.destination_account))}</strong></div><div class="info-item"><span>Reference / Receipt</span><strong>${esc(payment.reference_no || "—")}</strong></div></div>${payment.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(payment.notes)}</div>` : ""}<p class="system-note">This is a system-generated receipt from the JETRIDERS Dues Portal.</p><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer / Received by</small></div><div class="signature-line">${esc(member?.full_name || "Member")}<br><small>Member</small></div></div>`);
+    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>${title}</h2><p>Receipt No. <strong>${esc(payment.reference_no || "Pending")}</strong></p></div><div class="receipt-amount"><span>Amount Received</span><strong>${money(payment.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Payment Date</span><strong>${dateText(payment.paid_at)}</strong></div><div class="info-item"><span>Member ID</span><strong>${esc(payment.member_code)}</strong></div><div class="info-item"><span>Received From</span><strong>${esc(member?.full_name || payment.member_code)}</strong></div><div class="info-item"><span>Payment Type</span><strong>${esc(cap(payment.payment_type))}</strong></div><div class="info-item"><span>Coverage</span><strong>${esc(coverage)}</strong></div><div class="info-item"><span>Payment Method</span><strong>${esc(cap(payment.payment_method))}</strong></div><div class="info-item"><span>Destination</span><strong>${esc(cap(payment.destination_account))}</strong></div><div class="info-item"><span>Reference / Receipt</span><strong>${esc(payment.reference_no || "—")}</strong></div></div>${payment.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(payment.notes)}</div>` : ""}<p class="system-note">This is a system-generated receipt from the JETRIDERS Dues Portal.</p><div class="signature-grid">${officialSignature("treasurer", "Treasurer / Received by")}${blankSignature(member?.full_name || "Member", "Member")}</div>`);
   }
 
   function printExpenseVoucher(id) {
     const expense = state.expenses.find((e) => e.id === id);
     if (!expense) return notify("Expense record not found.", "error");
-    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Voucher</h2><p>Voucher No. <strong>${esc(expense.reference_no || "Pending")}</strong></p></div><div class="receipt-amount expense"><span>Amount Disbursed</span><strong>${money(expense.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Expense Date</span><strong>${dateText(expense.spent_at)}</strong></div><div class="info-item"><span>Category</span><strong>${esc(expense.category)}</strong></div><div class="info-item"><span>Description</span><strong>${esc(expense.description)}</strong></div><div class="info-item"><span>Source Account</span><strong>${esc(cap(expense.source_account))}</strong></div><div class="info-item"><span>Reference / Voucher</span><strong>${esc(expense.reference_no || "—")}</strong></div></div>${expense.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(expense.notes)}</div>` : ""}<p class="system-note">This is a system-generated expense voucher from the JETRIDERS Dues Portal.</p><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer / Prepared by</small></div><div class="signature-line">JOJO L. POLICARPIO<br><small>Administrator / Approved by</small></div></div>`);
+    printTransaction(`<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Expense Voucher</h2><p>Voucher No. <strong>${esc(expense.reference_no || "Pending")}</strong></p></div><div class="receipt-amount expense"><span>Amount Disbursed</span><strong>${money(expense.amount)}</strong></div><div class="info-grid receipt-details"><div class="info-item"><span>Expense Date</span><strong>${dateText(expense.spent_at)}</strong></div><div class="info-item"><span>Category</span><strong>${esc(expense.category)}</strong></div><div class="info-item"><span>Description</span><strong>${esc(expense.description)}</strong></div><div class="info-item"><span>Source Account</span><strong>${esc(cap(expense.source_account))}</strong></div><div class="info-item"><span>Reference / Voucher</span><strong>${esc(expense.reference_no || "—")}</strong></div></div>${expense.notes ? `<div class="receipt-notes"><strong>Notes:</strong> ${esc(expense.notes)}</div>` : ""}<p class="system-note">This is a system-generated expense voucher from the JETRIDERS Dues Portal.</p><div class="signature-grid">${officialSignature("treasurer", "Treasurer / Prepared by")}${officialSignature("admin", "Administrator / Approved by")}</div>`);
   }
 
   function renderReport() {
@@ -351,7 +422,7 @@
     const balances = accountBalances();
     const rows = arrears.map(({ m, balance }) => `<tr><td>${m.member_code}</td><td>${esc(m.full_name)}</td><td>${statusBadge(m.member_status)}</td><td>${esc(paymentPlanLabel(m.payment_plan))}</td><td class="money">${money(duesPaid(m.member_code, year))}</td><td class="money negative">${money(balance)}</td></tr>`);
     const statuses = ["active", "inactive", "provisionary", "honorary"].map((s) => `${cap(s)}: ${state.members.filter((m) => m.member_status === s).length}`).join(" • ");
-    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Monthly Dues & Financial Report</h2><p>${months[month - 1]} ${year}</p></div><div class="report-summary"><div><span>Total Collection</span><strong>${money(collection)}</strong></div><div><span>Total Expenses</span><strong>${money(expenses)}</strong></div><div><span>Net This Month</span><strong>${money(collection - expenses)}</strong></div><div><span>Total Arrears</span><strong>${money(arrears.reduce((s, x) => s + x.balance, 0))}</strong></div><div><span>Cash on Hand</span><strong>${money(balances.cash_on_hand)}</strong></div><div><span>Cash in Bank</span><strong>${money(balances.bank)}</strong></div><div><span>GCash</span><strong>${money(balances.gcash)}</strong></div></div><p><strong>Member status:</strong> ${statuses}</p><h3>Members with Arrears</h3><div class="table-wrap">${table(["ID", "Member", "Status", "Plan", "Paid", "Arrears"], rows, "No arrears for this period.")}</div><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer</small></div><div class="signature-line">JOJO POLICARPIO<br><small>Administrator</small></div></div>`;
+    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Monthly Dues & Financial Report</h2><p>${months[month - 1]} ${year}</p></div><div class="report-summary"><div><span>Total Collection</span><strong>${money(collection)}</strong></div><div><span>Total Expenses</span><strong>${money(expenses)}</strong></div><div><span>Net This Month</span><strong>${money(collection - expenses)}</strong></div><div><span>Total Arrears</span><strong>${money(arrears.reduce((s, x) => s + x.balance, 0))}</strong></div><div><span>Cash on Hand</span><strong>${money(balances.cash_on_hand)}</strong></div><div><span>Cash in Bank</span><strong>${money(balances.bank)}</strong></div><div><span>GCash</span><strong>${money(balances.gcash)}</strong></div></div><p><strong>Member status:</strong> ${statuses}</p><h3>Members with Arrears</h3><div class="table-wrap">${table(["ID", "Member", "Status", "Plan", "Paid", "Arrears"], rows, "No arrears for this period.")}</div><div class="signature-grid">${officialSignature("treasurer", "Treasurer")}${officialSignature("admin", "Administrator")}</div>`;
   }
 
   function renderMemberReport(code, year, month) {
@@ -360,7 +431,7 @@
     const payments = state.payments.filter((p) => p.member_code === code && Number(p.dues_year) === year);
     const rows = payments.map((p) => `<tr><td>${dateText(p.paid_at)}</td><td>${cap(p.payment_type)}</td><td>${p.coverage_month ? months[p.coverage_month - 1] : "—"}</td><td>${cap(p.payment_method)}</td><td>${esc(p.reference_no || "—")}</td><td class="money">${money(p.amount)}</td></tr>`);
     const due = dueAmount(member, year, month), paid = duesPaid(code, year), balance = Math.max(0, due - paid);
-    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Member Statement of Account</h2><p>As of ${months[month - 1]} ${year}</p></div><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><p>${member.member_code} • ${esc(member.position)}</p>${statusBadge(member.member_status)}</div></div><div class="report-summary"><div><span>Payment Plan</span><strong>${esc(paymentPlanLabel(member.payment_plan))}</strong></div><div><span>Amount Due</span><strong>${money(due)}</strong></div><div><span>Dues Paid</span><strong>${money(paid)}</strong></div><div><span>Balance</span><strong>${money(balance)}</strong></div></div><h3>Payment History — ${year}</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Reference", "Amount"], rows, "No payments recorded for this year.")}</div><div class="signature-grid"><div class="signature-line">ARLENE C. PINEDA<br><small>Treasurer</small></div><div class="signature-line">${esc(member.full_name)}<br><small>Member</small></div></div>`;
+    $("#printReport").innerHTML = `<div class="report-header"><p>JETRIDERS CLUB PAMPANGA INC.</p><h2>Member Statement of Account</h2><p>As of ${months[month - 1]} ${year}</p></div><div class="profile-head"><img class="profile-photo" src="../${esc(member.photo_path || "logo.jpg")}" onerror="this.src='../logo.jpg'" alt=""><div><h3>${esc(member.full_name)}</h3><p>${member.member_code} • ${esc(member.position)}</p>${statusBadge(member.member_status)}</div></div><div class="report-summary"><div><span>Payment Plan</span><strong>${esc(paymentPlanLabel(member.payment_plan))}</strong></div><div><span>Amount Due</span><strong>${money(due)}</strong></div><div><span>Dues Paid</span><strong>${money(paid)}</strong></div><div><span>Balance</span><strong>${money(balance)}</strong></div></div><h3>Payment History — ${year}</h3><div class="table-wrap">${table(["Date", "Type", "Coverage", "Method", "Reference", "Amount"], rows, "No payments recorded for this year.")}</div><div class="signature-grid">${officialSignature("treasurer", "Treasurer")}${blankSignature(member.full_name, "Member")}</div>`;
   }
 
   function renderSecurity() {
@@ -465,12 +536,12 @@
     $("#paymentForm").addEventListener("submit", savePayment); $("#clearPaymentForm").addEventListener("click", clearPaymentForm); $("#paymentSearch").addEventListener("input", renderPayments); $("#paymentFilterMonth").addEventListener("change", renderPayments);
     $("#expenseForm").addEventListener("submit", saveExpense); $("#clearExpenseForm").addEventListener("click", clearExpenseForm); $("#expensePeriod").addEventListener("change", renderExpenses); $("#expenseFilterMonth").addEventListener("change", renderExpenses); $("#expenseFilterYear").addEventListener("change", renderExpenses); $("#printExpensesBtn").addEventListener("click", printExpenses);
     $("#cashForm").addEventListener("submit", saveCash); $("#clearCashForm").addEventListener("click", clearCashForm);
-    $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", () => { document.body.classList.remove("print-expenses", "print-transaction"); renderReport(); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
-    $("#printMySoaBtn").addEventListener("click", () => { $("#reportMember").value = ownCode(); showView("reports"); renderReport(); setTimeout(() => window.print(), 150); });
+    $("#reportMonth").addEventListener("change", renderReport); $("#reportMember").addEventListener("change", renderReport); $("#printReportBtn").addEventListener("click", async () => { document.body.classList.remove("print-expenses", "print-transaction"); renderReport(); await waitForImages($("#printReport")); window.print(); }); $("#exportCsvBtn").addEventListener("click", exportCsv);
+    $("#printMySoaBtn").addEventListener("click", async () => { $("#reportMember").value = ownCode(); showView("reports"); renderReport(); await waitForImages($("#printReport")); window.print(); });
     $("#pinForm").addEventListener("submit", setPin);
   }
 
-  window.portal = { editMember, editPayment, deletePayment, printPaymentReceipt, editExpense, deleteExpense, printExpenseVoucher, editCash, deleteCash, preparePin, disableLogin, memberReport };
+  window.portal = { editMember, editPayment, deletePayment, printPaymentReceipt, editExpense, deleteExpense, printExpenseVoucher, editCash, deleteCash, preparePin, disableLogin, memberReport, saveSignature };
 
   async function init() {
     for (let i = 1; i <= 12; i++) $("#paymentMonth").insertAdjacentHTML("beforeend", `<option value="${i}">${months[i - 1]}</option>`);
