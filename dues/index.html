@@ -109,7 +109,7 @@
             <label>Date joined<input id="memberJoined" type="date"></label>
             <label>Status<select id="memberStatus"><option>active</option><option>inactive</option><option>provisionary</option><option>honorary</option></select></label>
             <label>Position<input id="memberPosition" value="Member"></label>
-            <label>Payment plan<select id="memberPlan"><option value="monthly">Monthly ₱200</option><option value="annual">Annual ₱2,000</option><option value="optional">Optional / No dues</option></select></label>
+            <label>Payment plan<select id="memberPlan"><option value="optional">No plan selected / No automatic arrears</option><option value="annual">Annual ₱2,000/year</option><option value="monthly">Monthly ₱200/month (₱2,400/year)</option></select></label>
             <label>Plan start<input id="memberPlanStart" type="date" value="2026-01-01"></label>
             <label>Contact<input id="memberContact"></label>
             <label>Email<input id="memberEmail" type="email"></label>
@@ -223,6 +223,6 @@
     </main>
   </div>
 
-  <script src="app.js?v=20261218-printable-expenses-v2"></script>
+  <script src="app.js?v=20261218-plan-arrears-v1"></script>
 </body>
 </html>
