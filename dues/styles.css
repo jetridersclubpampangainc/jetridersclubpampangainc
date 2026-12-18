@@ -8,3 +8,15 @@ input,select,textarea{width:100%;border:1px solid var(--line);background:#031309
 @media(max-width:850px){.panel-grid{grid-template-columns:1fr}.main-nav{top:68px}.session-box #sessionName{display:none}.form-grid{grid-template-columns:1fr}.span-2{grid-column:auto}.signature-grid{gap:20px}.content{padding-bottom:90px}}
 @media(max-width:520px){.app-header{align-items:flex-start}.brand strong{font-size:.86rem}.session-box{max-width:50%}.page-title{align-items:flex-start;flex-direction:column}.page-title>.form-actions{width:100%}.page-title>.form-actions .btn{flex:1}.login-card{padding:21px 17px}.panel{border-radius:14px}.stat-grid{grid-template-columns:1fr 1fr}.stat-card{min-height:98px;padding:13px}.stat-card strong{font-size:1.4rem}}
 @media print{body{background:#fff;color:#111}.no-print,.main-nav,.app-header,.toast,.view:not(#view-reports){display:none!important}.app-shell,.content,#view-reports{display:block!important;padding:0;margin:0;width:100%;max-width:none}.report-paper{display:block!important;background:#fff;color:#111;border:0;box-shadow:none;margin:0;padding:10mm;border-radius:0}.report-paper h2,.report-paper h3{color:#111}.report-header{border-color:#111}.report-summary div,.table-wrap{border-color:#999}.report-summary span,.muted{color:#555}table{min-width:0;background:#fff;color:#111}th{background:#eee;color:#111;position:static}th,td{border-color:#bbb;padding:6px;font-size:9pt}.badge{color:#111;border-color:#555;background:#eee}.signature-grid{display:grid}.report-paper{font-size:10pt}@page{size:A4;margin:12mm}}
+
+.print-only{display:none}
+@media print{
+  body.print-expenses .view:not(#view-expenses),body.print-expenses #view-reports{display:none!important}
+  body.print-expenses #view-expenses{display:block!important;padding:0;margin:0}
+  body.print-expenses #view-expenses>*{display:none!important}
+  body.print-expenses #view-expenses #expensePrintReport{display:block!important;background:#fff;color:#111;border:0;box-shadow:none;margin:0;padding:10mm;border-radius:0}
+  body.print-expenses #expensePrintReport h2,body.print-expenses #expensePrintReport h3{color:#111}
+  body.print-expenses #expensePrintReport .report-header{border-color:#111}
+  body.print-expenses #expensePrintReport .report-summary div,body.print-expenses #expensePrintReport .table-wrap{border-color:#999}
+  body.print-expenses #expensePrintReport .report-summary span{color:#555}
+}
